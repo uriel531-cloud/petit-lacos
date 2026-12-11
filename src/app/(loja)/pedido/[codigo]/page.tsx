@@ -1,5 +1,6 @@
 import { CalendarClock, CheckCircle2, Clock, ExternalLink, PackageX, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -35,6 +36,7 @@ async function loadOrder(token: string) {
 }
 
 async function OrderPage({ params }: { params: PageProps<"/pedido/[codigo]">["params"] }) {
+  await connection(); // sempre na hora: confere prazo da reserva e pagamento
   const { codigo } = await params;
   if (!TOKEN.test(codigo)) notFound();
 

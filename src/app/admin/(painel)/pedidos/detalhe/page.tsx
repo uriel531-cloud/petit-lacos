@@ -1,5 +1,6 @@
 import { ArrowLeft, CalendarClock, ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -33,6 +34,7 @@ async function loadOrder(id: string) {
 }
 
 async function OrderDetail({ searchParams }: { searchParams: PageProps<"/admin/pedidos/detalhe">["searchParams"] }) {
+  await connection();
   const user = await requireAdminPage("/admin/pedidos");
   if (!user.can("GERENCIAR_PEDIDOS")) notFound();
   const { id } = await searchParams;

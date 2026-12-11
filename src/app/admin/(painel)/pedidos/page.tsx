@@ -1,5 +1,6 @@
 import { ShoppingCart } from "lucide-react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -32,6 +33,7 @@ function NoOrderPermission() {
 }
 
 async function OrderList({ searchParams }: { searchParams: PageProps<"/admin/pedidos">["searchParams"] }) {
+  await connection();
   const user = await requireAdminPage("/admin/pedidos");
   if (!user.can("GERENCIAR_PEDIDOS")) return <NoOrderPermission />;
 
