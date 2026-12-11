@@ -1,0 +1,107 @@
+"use client";
+
+import { Check, Copy, Loader2, RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+
+import { checkOrderAction } from "@/features/orders/actions";
+
+/** Confere de tempos em tempos se o pagamento caiu (o aviso do Mercado Pago também atualiza o pedido). */
+function useOrderPolling(token: string, intervalMs: number, untilIso: string | null) {
+  const router = useRouter();
+  const stopped = useRef(false);
+  useEffect(() => {
+    stopped.current = false;
+    const until = untilIso ? new Date(untilIso).getTime() + 5 * 60_000 : Date.now() + 30 * 60_000;
+    const timer = setInterval(async () => {
+      if (stopped.current || document.visibilityState !== "visible") return;
+      if (Date.now() > until) {
+        clearInterval(timer);
+        router.refresh();
+        return;
+      }
+      const r = await checkOrderAction(token);
+      if (r.ok && r.status !== "AGUARDANDO_PAGAMENTO") {
+        stopped.current = true;
+        clearInterval(timer);
+        router.refresh();
+      }
+    }, intervalMs);
+    return () => {
+      stopped.current = true;
+      clearInterval(timer);
+    };
+  }, [token, intervalMs, untilIso, router]);
+}
+
+export function CheckPaymentButton({ token, label = "Já paguei — conferir" }: { token: string; label?: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        className="btn-theme-secondary w-full"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await checkOrderAction(token);
+            if (r.ok && r.status !== "AGUARDANDO_PAGAMENTO") router.refresh();
+            else setMessage("Ainda não recebemos a confirmação. Pode levar alguns minutos — esta página atualiza sozinha.");
+          })
+        }
+      >
+        {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />} {label}
+      </button>
+      {message ? <p className="text-center text-sm text-muted-foreground">{message}</p> : null}
+    </div>
+  );
+}
+
+export function PixBox({ token, qrCode, qrCodeBase64, expiresAt }: { token: string; qrCode: string; qrCodeBase64: string | null; expiresAt: string | null }) {
+  const [copied, setCopied] = useState(false);
+  useOrderPolling(token, 5000, expiresAt);
+
+  return (
+    <div className="space-y-4 rounded-[var(--radius)] border bg-card p-5 text-center sm:p-6">
+      <h2 className="font-heading text-2xl">Pague com Pix</h2>
+      <p className="text-sm text-muted-foreground">
+        Abra o app do seu banco, escolha <strong>Pix → Ler QR Code</strong> ou <strong>Pix copia e cola</strong>.
+        {expiresAt ? (
+          <>
+            {" "}
+            O código vale até <strong>{new Date(expiresAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</strong>.
+          </>
+        ) : null}
+      </p>
+      {qrCodeBase64 ? (
+        // eslint-disable-next-line @next/next/no-img-element -- QR Code gerado pelo Mercado Pago (imagem em base64)
+        <img src={`data:image/png;base64,${qrCodeBase64}`} alt="QR Code do Pix" width={220} height={220} className="mx-auto rounded-lg border bg-white p-2" />
+      ) : null}
+      <div className="flex gap-2">
+        <input readOnly value={qrCode} aria-label="Código Pix copia e cola" className="h-11 min-w-0 flex-1 rounded-lg border bg-muted px-3 font-mono text-xs" onFocus={(e) => e.target.select()} />
+        <button
+          type="button"
+          className="btn-theme shrink-0"
+          onClick={async () => {
+            await navigator.clipboard.writeText(qrCode);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2500);
+          }}
+        >
+          {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />} {copied ? "Copiado!" : "Copiar"}
+        </button>
+      </div>
+      <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+        <Loader2 className="size-4 animate-spin" aria-hidden /> Aguardando o pagamento — esta página atualiza sozinha.
+      </p>
+      <CheckPaymentButton token={token} />
+    </div>
+  );
+}
+
+export function WaitingPoll({ token }: { token: string }) {
+  useOrderPolling(token, 15000, null);
+  return null;
+}

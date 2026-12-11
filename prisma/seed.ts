@@ -295,6 +295,20 @@ async function main() {
 
   // Depois do catálogo: num banco vazio estas atualizações não têm o que fazer.
   await runOnce("2026-12-11-fotos-natal-sem-desconto-pix", atualizacaoFotosNatal2026);
+  await runOnce("2026-12-11-nova-senha-dona", novaSenhaDona);
+}
+
+/** Aplica UMA vez a senha de SEED_OWNER_PASSWORD na conta da dona (e encerra as sessões abertas). */
+async function novaSenhaDona(): Promise<boolean> {
+  const email = process.env.SEED_OWNER_EMAIL?.trim().toLowerCase();
+  const password = process.env.SEED_OWNER_PASSWORD;
+  if (!email || !password || password.length < 10) return false;
+  const owner = await db.user.findUnique({ where: { email } });
+  if (!owner || owner.role !== "DONO") return false;
+  await db.user.update({ where: { id: owner.id }, data: { passwordHash: await hashPassword(password) } });
+  await db.session.deleteMany({ where: { userId: owner.id } });
+  console.log(`  ✓ Senha do painel atualizada para ${email}`);
+  return true;
 }
 
 /** Cria um produto do seed. Liga só às categorias/coleções que existirem no banco. */
@@ -324,10 +338,10 @@ async function createSeedProduct(p: SeedProduct): Promise<boolean> {
 // Rodam UMA vez por banco (ficam marcadas no log de atividades). Levam ao site
 // publicado mudanças que o "catálogo só na primeira vez" não levaria, sem
 // recriar nada que a dona tenha apagado depois.
-async function runOnce(key: string, fn: () => Promise<void>) {
+async function runOnce(key: string, fn: () => Promise<void | boolean>) {
   const action = `seed.atualizacao:${key}`;
   if (await db.activityLog.findFirst({ where: { action }, select: { id: true } })) return;
-  await fn();
+  if ((await fn()) === false) return; // não aplicou: tenta de novo no próximo deploy
   await db.activityLog.create({ data: { action, entityType: "seed" } });
   console.log(`✓ Atualização única aplicada: ${key}`);
 }

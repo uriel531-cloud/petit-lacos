@@ -111,15 +111,19 @@ export function CartDrawer() {
                   ou <strong className="text-foreground">{formatBRL(pixTotal)}</strong> no Pix
                 </p>
               ) : null}
+              {settings.onlinePayment ? (
+                <>
+                  <Link href={href("/checkout")} className="btn-theme w-full" onClick={() => setOpen(false)}>
+                    Finalizar compra
+                  </Link>
+                  <p className="text-center text-xs text-muted-foreground">Pix, boleto ou cartão em até {settings.maxInstallmentsNoInterest}x sem juros</p>
+                </>
+              ) : null}
               {whatsappOrder ? (
-                <a href={whatsappOrder} target="_blank" rel="noopener noreferrer" className="btn-theme w-full">
-                  Enviar pedido pelo WhatsApp
+                <a href={whatsappOrder} target="_blank" rel="noopener noreferrer" className={settings.onlinePayment ? "btn-theme-secondary w-full" : "btn-theme w-full"}>
+                  {settings.onlinePayment ? "Prefiro pedir pelo WhatsApp" : "Enviar pedido pelo WhatsApp"}
                 </a>
-              ) : (
-                <button type="button" className="btn-theme w-full" disabled>
-                  Pagamento online em breve
-                </button>
-              )}
+              ) : null}
               <button type="button" className="w-full text-sm text-muted-foreground underline-offset-4 hover:underline" onClick={() => setOpen(false)}>
                 Continuar comprando
               </button>

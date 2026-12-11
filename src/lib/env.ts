@@ -17,9 +17,10 @@ const serverEnvSchema = z.object({
   // Fase 2 — login do painel
   AUTH_SECRET: z.string().min(32).optional(),
 
-  // Fase 6 — Mercado Pago
-  MERCADOPAGO_ACCESS_TOKEN: z.string().optional(),
-  MERCADOPAGO_WEBHOOK_SECRET: z.string().optional(),
+  // Fase 6 — Mercado Pago (vazio = pagamento online desligado, sem derrubar o site)
+  MERCADOPAGO_ACCESS_TOKEN: z.string().trim().optional(),
+  NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY: z.string().trim().optional(),
+  MERCADOPAGO_WEBHOOK_SECRET: z.string().trim().optional(),
 
   // Fase 7B — Melhor Envio (só no modo "Vender para todo o Brasil")
   MELHOR_ENVIO_TOKEN: z.string().optional(),

@@ -371,6 +371,9 @@ model Order {
   id               String               @id @default(cuid())
   /// Número exibido ao cliente (#1001, #1002…)
   number           Int                  @unique @default(autoincrement())
+  /// Código secreto do link do pedido (/pedido/<código>). O número é sequencial e
+  /// fácil de adivinhar, então a página do pedido só abre com este código.
+  publicToken      String?              @unique
   status           OrderStatus          @default(AGUARDANDO_PAGAMENTO)
   deliveryType     DeliveryType         @default(LOCAL)
   customerId       String?

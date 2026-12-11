@@ -2,6 +2,7 @@ import "server-only";
 
 import { cacheLife, cacheTag } from "next/cache";
 
+import { isMercadoPagoConfigured } from "@/features/payments/mercadopago";
 import { db } from "@/lib/db";
 
 export const SETTINGS_TAG = "store-settings";
@@ -19,6 +20,8 @@ export type PublicStoreSettings = {
   maxInstallmentsNoInterest: number;
   servedAreas: string[];
   instagramUrl: string | null;
+  /** Pagamento pelo site ligado (só quando as chaves do Mercado Pago estão configuradas). */
+  onlinePayment: boolean;
 };
 
 export async function getPublicStoreSettings(): Promise<PublicStoreSettings> {
@@ -39,5 +42,6 @@ export async function getPublicStoreSettings(): Promise<PublicStoreSettings> {
     maxInstallmentsNoInterest: s?.maxInstallmentsNoInterest ?? 3,
     servedAreas: s?.servedAreas ?? [],
     instagramUrl: s?.instagramUrl ?? null,
+    onlinePayment: isMercadoPagoConfigured(),
   };
 }
