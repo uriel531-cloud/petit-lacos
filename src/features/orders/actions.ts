@@ -201,13 +201,15 @@ function toBrickPayment(data: z.infer<typeof brickSchema>): BrickPayment {
 export type PayOrderResult = ({ ok: true } & PaymentResult) | { ok: false; error: string };
 
 /** Recebe o que o Payment Brick devolveu e cria o pagamento no Mercado Pago. */
-export async function payOrderAction(token: unknown, brickData: unknown): Promise<PayOrderResult> {
+export async function payOrderAction(token: unknown, brickData: unknown, deviceId?: unknown): Promise<PayOrderResult> {
   try {
     const orderToken = tokenSchema.parse(token);
+    // Device ID gerado pelo script security.js do Mercado Pago no navegador (opcional)
+    const device = typeof deviceId === "string" && /^[A-Za-z0-9._:-]{1,200}$/.test(deviceId) ? deviceId : undefined;
     const parsed = brickSchema.safeParse(normalizeBrickData(brickData));
     if (!parsed.success) return { ok: false, error: "Meio de pagamento não aceito ou dados incompletos. Confira e tente de novo." };
     const settings = await getPublicStoreSettings();
-    const result = await payOrder(orderToken, toBrickPayment(parsed.data), Math.max(1, settings.maxInstallmentsNoInterest));
+    const result = await payOrder(orderToken, toBrickPayment(parsed.data), Math.max(1, settings.maxInstallmentsNoInterest), device);
     return { ok: true, ...result };
   } catch (error) {
     if (error instanceof z.ZodError) return { ok: false, error: "Pedido inválido." };

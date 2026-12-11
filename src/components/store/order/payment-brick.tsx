@@ -44,6 +44,15 @@ export function PaymentBrick({
   const [sdkReady, setSdkReady] = useState(false);
 
   useEffect(() => {
+    // Script antifraude do Mercado Pago: gera o Device ID (window.MP_DEVICE_SESSION_ID) enviado junto com o pagamento
+    if (!document.querySelector("script[data-mp-security]")) {
+      const script = document.createElement("script");
+      script.src = "https://www.mercadopago.com/v2/security.js";
+      script.setAttribute("view", "checkout");
+      script.dataset.mpSecurity = "";
+      script.async = true;
+      document.body.appendChild(script);
+    }
     initMercadoPago(publicKey, { locale: "pt-BR" });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- o SDK só pode iniciar no navegador
     setSdkReady(true);
@@ -142,7 +151,8 @@ export function PaymentBrick({
             }}
             onSubmit={async (param) => {
               setState({ kind: "processing" });
-              const result = await payOrderAction(token, param);
+              const deviceId = (window as { MP_DEVICE_SESSION_ID?: string }).MP_DEVICE_SESSION_ID;
+              const result = await payOrderAction(token, param, deviceId);
               if (!result.ok) {
                 setState({ kind: "error", message: result.error });
                 setAttempt((n) => n + 1);

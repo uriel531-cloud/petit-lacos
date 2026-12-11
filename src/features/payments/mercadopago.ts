@@ -60,10 +60,19 @@ export type MpOrder = {
   transactions?: { payments?: MpOrderPayment[] };
 };
 
-export type MpOrderItem = { title: string; unit_price: string; quantity: number; external_code?: string; category_id?: string; description?: string };
+export type MpOrderItem = {
+  title: string;
+  unit_price: string;
+  quantity: number;
+  external_code?: string;
+  category_id?: string;
+  description?: string;
+  picture_url?: string;
+};
 
 export type MpPayer = {
   email: string;
+  entity_type?: "individual" | "association";
   first_name?: string;
   last_name?: string;
   identification?: { type: string; number: string };
@@ -79,6 +88,19 @@ export type MpCreateOrderBody = {
   description?: string;
   payer: MpPayer;
   items?: MpOrderItem[];
+  /**
+   * Dados extras que ajudam o antifraude a aprovar (chaves "achatadas" com ponto, como pede a API de Orders):
+   * developers/pt/docs/checkout-api-orders/payment-management/improve-payment-approval/industry-data
+   */
+  additional_info?: {
+    "payer.authentication_type"?: "MOBILE" | "WEB";
+    "payer.registration_date"?: string;
+    "payer.is_prime_user"?: boolean;
+    "payer.is_first_purchase_online"?: boolean;
+    "payer.last_purchase"?: string;
+    "shipment.express"?: boolean;
+    "shipment.local_pickup"?: boolean;
+  };
   config?: { statement_descriptor?: string };
   transactions: {
     payments: Array<{
@@ -101,7 +123,10 @@ export class MpApiError extends Error {
   }
 }
 
-async function mpRequest(path: string, init: { method: "GET" | "POST"; body?: unknown; idempotencyKey?: string }): Promise<{ status: number; body: unknown }> {
+async function mpRequest(
+  path: string,
+  init: { method: "GET" | "POST"; body?: unknown; idempotencyKey?: string; deviceId?: string },
+): Promise<{ status: number; body: unknown }> {
   if (!env.MERCADOPAGO_ACCESS_TOKEN) throw new Error("MERCADOPAGO_ACCESS_TOKEN não configurado");
   const res = await fetch(`${API}${path}`, {
     method: init.method,
@@ -109,6 +134,8 @@ async function mpRequest(path: string, init: { method: "GET" | "POST"; body?: un
       Authorization: `Bearer ${env.MERCADOPAGO_ACCESS_TOKEN}`,
       "Content-Type": "application/json",
       ...(init.idempotencyKey ? { "X-Idempotency-Key": init.idempotencyKey } : {}),
+      // Device ID do aparelho da cliente (script security.js do Mercado Pago): melhora a aprovação
+      ...(init.deviceId ? { "X-meli-session-id": init.deviceId } : {}),
     },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     cache: "no-store",
@@ -138,8 +165,8 @@ function apiErrorMessage(body: unknown, status: number): string {
  * Cartão recusado: o Mercado Pago responde 402 junto com a order recusada; nesse caso a order é devolvida
  * normalmente (status "failed") para o pedido registrar a recusa e mostrar o motivo à cliente.
  */
-export async function createMpOrder(body: MpCreateOrderBody, idempotencyKey: string): Promise<MpOrder> {
-  const { status, body: res } = await mpRequest("/v1/orders", { method: "POST", body, idempotencyKey });
+export async function createMpOrder(body: MpCreateOrderBody, idempotencyKey: string, deviceId?: string): Promise<MpOrder> {
+  const { status, body: res } = await mpRequest("/v1/orders", { method: "POST", body, idempotencyKey, deviceId });
   if (status >= 200 && status < 300) return res as MpOrder;
   const failedOrder = (res as { data?: MpOrder } | null)?.data;
   if (status === 402 && failedOrder?.id) return failedOrder;

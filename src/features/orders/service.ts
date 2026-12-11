@@ -18,6 +18,7 @@ import {
   type MpPayer,
 } from "@/features/payments/mercadopago";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { UserFacingError } from "@/lib/errors";
 
 import { deliveryFeeCents, type DeliveryMethod } from "./delivery";
@@ -204,7 +205,7 @@ export type PaymentResult = {
 };
 
 /** Cria o pagamento do pedido no Mercado Pago (uma order da API de Orders). O valor cobrado vem SEMPRE do pedido salvo no banco. */
-export async function payOrder(token: string, payment: BrickPayment, maxInstallments: number): Promise<PaymentResult> {
+export async function payOrder(token: string, payment: BrickPayment, maxInstallments: number, deviceId?: string): Promise<PaymentResult> {
   const order = await getPayableOrder(token);
   const amount = order.totalCents / 100;
   if (!Number.isFinite(amount) || amount <= 0) throw new UserFacingError("Valor do pedido inválido.");
@@ -222,12 +223,15 @@ export async function payOrder(token: string, payment: BrickPayment, maxInstallm
       quantity: i.quantity,
       unit_price: money(i.unitPriceCents),
       category_id: "fashion",
+      ...(absoluteImageUrl(i.imageUrl) ? { picture_url: absoluteImageUrl(i.imageUrl)! } : {}),
     })),
     // Taxa do motoboy como item: a soma dos itens fica igual ao valor cobrado
     ...(order.shippingCents > 0
       ? [{ external_code: "entrega-motoboy", title: "Entrega com motoboy", description: "Entrega local", quantity: 1, unit_price: money(order.shippingCents), category_id: "services" }]
       : []),
   ];
+
+  const history = await customerHistory(order);
 
   let payer: MpPayer;
   let paymentMethod: MpCreateOrderBody["transactions"]["payments"][number]["payment_method"];
@@ -284,14 +288,23 @@ export async function payOrder(token: string, payment: BrickPayment, maxInstallm
     total_amount: total,
     external_reference: order.id,
     description: `Pedido #${order.number} - Petit Laços`,
-    payer,
+    payer: { ...payer, entity_type: "individual" },
     items,
+    additional_info: {
+      "payer.authentication_type": "WEB",
+      "payer.registration_date": history.registrationDate.toISOString(),
+      "payer.is_prime_user": false,
+      "payer.is_first_purchase_online": !history.lastPurchase,
+      ...(history.lastPurchase ? { "payer.last_purchase": history.lastPurchase.toISOString() } : {}),
+      "shipment.express": false,
+      "shipment.local_pickup": order.localDelivery?.method === "RETIRADA",
+    },
     transactions: { payments: [{ amount: total, payment_method: paymentMethod, ...(expirationTime ? { expiration_time: expirationTime } : {}) }] },
   };
 
   let mpOrder: MpOrder;
   try {
-    mpOrder = await createMpOrder(body, randomUUID());
+    mpOrder = await createMpOrder(body, randomUUID(), deviceId);
   } catch (error) {
     console.error("[mercadopago] falha ao criar pagamento", describeMpError(error));
     throw new UserFacingError("Não conseguimos falar com o Mercado Pago agora. Confira os dados e tente de novo em instantes.");
@@ -300,6 +313,34 @@ export async function payOrder(token: string, payment: BrickPayment, maxInstallm
   if (!charge) throw new UserFacingError("O Mercado Pago não confirmou o pagamento. Tente de novo em instantes.");
   const result = await applyMpCharge(charge);
   return { paymentId: charge.id, status: clientStatus(charge.status), statusDetail: charge.statusDetail, orderStatus: result?.orderStatus ?? order.status };
+}
+
+/**
+ * Histórico da cliente na loja (pelo e-mail ou CPF), para o antifraude do Mercado Pago.
+ * Não há conta com login: a "data de cadastro" é a do primeiro pedido feito com esses dados.
+ */
+async function customerHistory(order: { id: string; createdAt: Date; customerEmail: string; customerCpf: string | null }) {
+  const same = {
+    id: { not: order.id },
+    OR: [{ customerEmail: { equals: order.customerEmail, mode: "insensitive" as const } }, ...(order.customerCpf ? [{ customerCpf: order.customerCpf }] : [])],
+  };
+  const [first, lastPaid] = await Promise.all([
+    db.order.findFirst({ where: same, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+    db.order.findFirst({ where: { ...same, paidAt: { not: null } }, orderBy: { paidAt: "desc" }, select: { paidAt: true } }),
+  ]);
+  const registrationDate = first && first.createdAt < order.createdAt ? first.createdAt : order.createdAt;
+  return { registrationDate, lastPurchase: lastPaid?.paidAt ?? null };
+}
+
+/** Foto do produto com endereço completo em https (o Mercado Pago não aceita caminho relativo). */
+function absoluteImageUrl(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const full = new URL(url, env.NEXT_PUBLIC_SITE_URL);
+    return full.protocol === "https:" ? full.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Status simples que o formulário de pagamento entende. */
@@ -312,7 +353,7 @@ function clientStatus(status: PaymentStatus): "approved" | "rejected" | "pending
 async function getPayableOrder(token: string) {
   const order = await db.order.findUnique({
     where: { publicToken: token },
-    include: { items: true, reservations: true },
+    include: { items: true, reservations: true, localDelivery: { select: { method: true } } },
   });
   if (!order) throw new UserFacingError("Pedido não encontrado.");
   if (order.status !== "AGUARDANDO_PAGAMENTO") throw new UserFacingError("Este pedido não está mais aguardando pagamento.");
