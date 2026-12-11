@@ -51,7 +51,12 @@ export function CheckoutScreen() {
     notes: "",
     website: "",
   });
-  const today = useMemo(() => todayInBrazil(), []);
+  // A data de hoje só é calculada no navegador (a página pré-montada não pode depender do relógio)
+  const [today, setToday] = useState("");
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- depende do relógio do navegador
+    setToday(todayInBrazil());
+  }, []);
 
   const cartKey = useMemo(() => items.map((i) => `${i.variantId}:${i.quantity}`).join("|"), [items]);
 
@@ -216,8 +221,8 @@ export function CheckoutScreen() {
                       id="scheduleDate"
                       type="date"
                       required
-                      min={today}
-                      max={addDays(today, MAX_ADVANCE_DAYS)}
+                      min={today || undefined}
+                      max={today ? addDays(today, MAX_ADVANCE_DAYS) : undefined}
                       value={form.scheduleDate}
                       onChange={(e) => set("scheduleDate", e.target.value)}
                       className="h-11"
