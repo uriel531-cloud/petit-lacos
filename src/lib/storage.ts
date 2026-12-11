@@ -1,5 +1,7 @@
 import "server-only";
 
+import { UserFacingError } from "@/lib/errors";
+
 import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -26,7 +28,7 @@ export async function storeImage(folder: string, data: Buffer): Promise<string> 
   }
 
   if (process.env.VERCEL) {
-    throw new Error("Armazenamento de imagens não configurado. Conecte um Blob Store ao projeto na Vercel.");
+    throw new UserFacingError("O envio de fotos ainda não está configurado no site publicado. Avise a equipe.");
   }
 
   const dir = path.join(process.cwd(), "public", "uploads", folder);

@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 export const SETTINGS_TAG = "store-settings";
 
 /** Número usado enquanto a tela de Configurações não salva um no banco. */
-export const DEFAULT_WHATSAPP = "+55 35 9781-3556";
+export const DEFAULT_WHATSAPP = "5535997813556"; // (35) 99781-3556
 
 /** Só o que a vitrine precisa saber (dados seguros para ir ao navegador). */
 export type PublicStoreSettings = {

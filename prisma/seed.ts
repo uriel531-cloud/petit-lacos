@@ -6,7 +6,7 @@ import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 
-import { PrismaClient } from "../src/generated/prisma/client";
+import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
 import { hashPassword } from "../src/lib/password";
 
 const db = new PrismaClient({
@@ -224,6 +224,17 @@ async function seedOwner() {
 
   const existing = await db.user.findFirst({ where: { OR: [{ email }, { role: "DONO" }] } });
   if (existing) {
+    // Trocou o SEED_OWNER_EMAIL? Se houver um único dono e ninguém usar o e-mail novo,
+    // o login do dono passa a ser o e-mail novo. A senha NÃO muda.
+    if (existing.role === "DONO" && existing.email !== email) {
+      const [owners, taken] = await Promise.all([db.user.count({ where: { role: "DONO" } }), db.user.findUnique({ where: { email } })]);
+      if (owners === 1 && !taken) {
+        await db.user.update({ where: { id: existing.id }, data: { email } });
+        await db.session.deleteMany({ where: { userId: existing.id } });
+        console.log(`✓ E-mail de login do dono atualizado para ${email} (senha mantida)`);
+        return;
+      }
+    }
     console.log(`• Já existe uma conta de dono (${existing.email}) — nada alterado.`);
     return;
   }
@@ -241,7 +252,6 @@ async function main() {
       id: "default",
       announcements: ["Seu próximo laço favorito está aqui"],
       nationwideShippingEnabled: false, // venda LOCAL é o padrão
-      whatsappMain: "+55 35 9781-3556",
       whatsappRouting: "PRINCIPAL",
       whatsappTemplates: defaultWhatsappTemplates,
       localDeliveryInfo:
@@ -278,24 +288,123 @@ async function main() {
 
   if ((await db.product.count()) > 0) {
     console.log("• Produtos já existem — catálogo mantido.");
-    return;
+  } else {
+    for (const p of products) await createSeedProduct(p);
+    console.log(`✓ ${products.length} produtos com fotos`);
   }
+
+  // Depois do catálogo: num banco vazio estas atualizações não têm o que fazer.
+  await runOnce("2026-12-11-fotos-natal-sem-desconto-pix", atualizacaoFotosNatal2026);
+}
+
+/** Cria um produto do seed. Liga só às categorias/coleções que existirem no banco. */
+async function createSeedProduct(p: SeedProduct): Promise<boolean> {
+  const { category, collections: productCollections = [], image, extraImages = [], ...data } = p;
+  if (!(await db.category.findUnique({ where: { slug: category }, select: { id: true } }))) {
+    console.warn(`⚠️  Categoria "${category}" não existe — produto ${p.slug} não criado.`);
+    return false;
+  }
+  const existingCollections = await db.collection.findMany({ where: { slug: { in: productCollections } }, select: { slug: true } });
+  const urls = [image ?? `/produtos/${p.slug}.webp`, ...extraImages];
+  await db.product.create({
+    data: {
+      ...data,
+      status: "PUBLICADO",
+      publishedAt: new Date(),
+      category: { connect: { slug: category } },
+      collections: { connect: existingCollections },
+      variants: { create: { sku: `PL-${p.slug.toUpperCase()}`, name: "Padrão", isDefault: true, stock: 10 } },
+      images: { create: urls.map((url, position) => ({ url, alt: position === 0 ? p.name : `${p.name} na foto de uma cliente`, position })) },
+    },
+  });
+  return true;
+}
+
+// ── Atualizações únicas ────────────────────────────────────────────────────
+// Rodam UMA vez por banco (ficam marcadas no log de atividades). Levam ao site
+// publicado mudanças que o "catálogo só na primeira vez" não levaria, sem
+// recriar nada que a dona tenha apagado depois.
+async function runOnce(key: string, fn: () => Promise<void>) {
+  const action = `seed.atualizacao:${key}`;
+  if (await db.activityLog.findFirst({ where: { action }, select: { id: true } })) return;
+  await fn();
+  await db.activityLog.create({ data: { action, entityType: "seed" } });
+  console.log(`✓ Atualização única aplicada: ${key}`);
+}
+
+const NOVOS_NATAL_2026 = [
+  "laco-noel-cetim",
+  "laco-off-white-strass",
+  "tiara-veludo-vermelha",
+  "parzinho-brilho-de-natal",
+  "parzinho-estrela-dourada",
+  "parzinho-perola-brilho",
+  "parzinho-veludo-creme",
+];
+
+/** Textos e fotos antigos do tema → novos (comparação exata, campo a campo). */
+const TROCAS_TEMA: Record<string, string> = {
+  "Feito à mão · Pix com desconto · Entrega combinada pelo WhatsApp · Presente com carinho":
+    "Feito à mão · Até 3x sem juros · Entrega combinada pelo WhatsApp · Presente com carinho",
+  "Pix com desconto": "Pix ou cartão",
+  "Pague no Pix e economize": "Parcele em até 3x sem juros",
+  "Pague no Pix e ganhe desconto": "Parcele em até 3x sem juros",
+  "/demo/teddy-noel.webp": "/fotos/bebe-teddy-noel.webp",
+  "/demo/faixinha-baby-lilas.webp": "/produtos/faixinha-baby-lilas.webp",
+  "/demo/parzinho-tweed.webp": "/produtos/parzinho-tweed.webp",
+  "/demo/parzinho-candy.webp": "/produtos/parzinho-candy.webp",
+  "/demo/laco-de-linho.webp": "/produtos/laco-de-linho.webp",
+};
+
+function trocarNoTema(value: unknown): unknown {
+  if (typeof value === "string") return TROCAS_TEMA[value] ?? value;
+  if (Array.isArray(value)) return value.map(trocarNoTema);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, trocarNoTema(v)]));
+  return value;
+}
+
+async function atualizacaoFotosNatal2026() {
+  // 1. Fotos novas nos produtos que já existiam (só troca a foto de demonstração antiga)
   for (const p of products) {
-    const { category, collections: productCollections = [], image, extraImages = [], ...data } = p;
-    const urls = [image ?? `/produtos/${p.slug}.webp`, ...extraImages];
-    await db.product.create({
-      data: {
-        ...data,
-        status: "PUBLICADO",
-        publishedAt: new Date(),
-        category: { connect: { slug: category } },
-        collections: { connect: productCollections.map((slug) => ({ slug })) },
-        variants: { create: { sku: `PL-${p.slug.toUpperCase()}`, name: "Padrão", isDefault: true, stock: 10 } },
-        images: { create: urls.map((url, position) => ({ url, alt: position === 0 ? p.name : `${p.name} na foto de uma cliente`, position })) },
-      },
+    if (p.image) continue; // produto ainda sem foto nova
+    const product = await db.product.findUnique({ where: { slug: p.slug }, include: { images: true } });
+    if (!product) continue;
+    const demo = product.images.find((i) => i.url === `/demo/${p.slug}.webp`);
+    if (demo) await db.productImage.update({ where: { id: demo.id }, data: { url: `/produtos/${p.slug}.webp` } });
+    let position = Math.max(-1, ...product.images.map((i) => i.position)) + 1;
+    for (const url of p.extraImages ?? []) {
+      if (product.images.some((i) => i.url === url)) continue;
+      await db.productImage.create({ data: { productId: product.id, url, alt: `${p.name} na foto de uma cliente`, position: position++ } });
+    }
+  }
+
+  // 2. Produtos novos da coleção de Natal (só os que ainda não existem)
+  let criados = 0;
+  for (const p of products.filter((x) => NOVOS_NATAL_2026.includes(x.slug))) {
+    if (await db.product.findUnique({ where: { slug: p.slug }, select: { id: true } })) continue;
+    if (await createSeedProduct(p)) criados++;
+  }
+  if (criados) console.log(`  ✓ ${criados} produtos novos de Natal`);
+
+  // 3. Loja: sem desconto no Pix e WhatsApp certo
+  const s = await db.storeSettings.findUnique({ where: { id: "default" } });
+  const digits = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
+  if (s) {
+    const numeroErrado = !s.whatsappMain || digits(s.whatsappMain) === "553597813556";
+    await db.storeSettings.update({
+      where: { id: "default" },
+      data: { pixDiscountPercent: 0, ...(numeroErrado ? { whatsappMain: "5535997813556" } : {}) },
     });
   }
-  console.log(`✓ ${products.length} produtos com fotos`);
+
+  // 4. Tema (rascunho e publicado): textos de desconto no Pix e fotos antigas
+  const t = await db.themeSettings.findUnique({ where: { id: "default" } });
+  if (t) {
+    await db.themeSettings.update({
+      where: { id: "default" },
+      data: { draft: trocarNoTema(t.draft) as Prisma.InputJsonValue, published: trocarNoTema(t.published) as Prisma.InputJsonValue },
+    });
+  }
 }
 
 main()

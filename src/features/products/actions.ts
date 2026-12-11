@@ -6,7 +6,7 @@ import { updateTag } from "next/cache";
 import sharp from "sharp";
 import { z } from "zod";
 
-import { requirePermission } from "@/features/auth/session";
+import { publicErrorMessage, requirePermission } from "@/features/auth/session";
 import { CATALOG_TAG } from "@/features/catalog/queries";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
@@ -18,7 +18,7 @@ export type SaveProductResult = { ok: true; id: string } | { ok: false; error: s
 export type SimpleResult = { ok: true } | { ok: false; error: string };
 
 function fail(error: unknown): { ok: false; error: string } {
-  return { ok: false, error: error instanceof Error ? error.message : "Algo deu errado. Tente de novo." };
+  return { ok: false, error: publicErrorMessage(error) };
 }
 
 const optionalText = z
