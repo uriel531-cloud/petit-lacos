@@ -5,16 +5,17 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { revalidateTag } from "next/cache";
 
 import type { Prisma } from "@/generated/prisma/client";
-import type { OrderStatus } from "@/generated/prisma/enums";
+import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
 import { CATALOG_TAG } from "@/features/catalog/queries";
 import {
-  createMpPayment,
-  getMpPayment,
-  mapPaymentMethod,
-  mapPaymentStatus,
-  notificationUrl,
-  type MpCreateBody,
-  type MpPayment,
+  chargeFromOrder,
+  createMpOrder,
+  getMpOrder,
+  type MpCharge,
+  type MpCreateOrderBody,
+  type MpOrder,
+  type MpOrderItem,
+  type MpPayer,
 } from "@/features/payments/mercadopago";
 import { db } from "@/lib/db";
 import { UserFacingError } from "@/lib/errors";
@@ -202,90 +203,110 @@ export type PaymentResult = {
   orderStatus: OrderStatus;
 };
 
-/** Cria o pagamento do pedido no Mercado Pago. O valor cobrado vem SEMPRE do pedido salvo no banco. */
+/** Cria o pagamento do pedido no Mercado Pago (uma order da API de Orders). O valor cobrado vem SEMPRE do pedido salvo no banco. */
 export async function payOrder(token: string, payment: BrickPayment, maxInstallments: number): Promise<PaymentResult> {
   const order = await getPayableOrder(token);
   const amount = order.totalCents / 100;
   if (!Number.isFinite(amount) || amount <= 0) throw new UserFacingError("Valor do pedido inválido.");
+  const money = (cents: number) => (cents / 100).toFixed(2);
+  const total = money(order.totalCents);
 
-  const base: MpCreateBody = {
-    transaction_amount: amount,
-    description: `Pedido #${order.number} - Petit Laços`,
-    external_reference: order.id,
-    statement_descriptor: "PETITLACOS",
-    notification_url: notificationUrl(),
-    metadata: { pedido: order.number },
-    additional_info: {
-      items: [
-        ...order.items.map((i) => ({
-          id: i.sku ?? i.id,
-          title: i.productName + (i.variantName ? ` (${i.variantName})` : ""),
-          quantity: i.quantity,
-          unit_price: i.unitPriceCents / 100,
-          category_id: "fashion",
-        })),
-        // Taxa do motoboy como item: a soma dos itens fica igual ao valor cobrado
-        ...(order.shippingCents > 0
-          ? [{ id: "entrega-motoboy", title: "Entrega com motoboy", quantity: 1, unit_price: order.shippingCents / 100, category_id: "services" }]
-          : []),
-      ],
-      payer: { first_name: order.customerName.split(" ")[0], phone: { area_code: order.customerWhatsapp.slice(2, 4), number: order.customerWhatsapp.slice(4) } },
-    },
-  };
+  const [firstName, ...rest] = order.customerName.trim().split(/\s+/);
+  const phone = { area_code: order.customerWhatsapp.slice(2, 4), number: order.customerWhatsapp.slice(4) };
 
-  let body: MpCreateBody;
+  const items: MpOrderItem[] = [
+    ...order.items.map((i) => ({
+      external_code: (i.sku ?? i.id).slice(0, 60),
+      title: (i.productName + (i.variantName ? ` (${i.variantName})` : "")).slice(0, 150),
+      description: "Laço artesanal Petit Laços",
+      quantity: i.quantity,
+      unit_price: money(i.unitPriceCents),
+      category_id: "fashion",
+    })),
+    // Taxa do motoboy como item: a soma dos itens fica igual ao valor cobrado
+    ...(order.shippingCents > 0
+      ? [{ external_code: "entrega-motoboy", title: "Entrega com motoboy", description: "Entrega local", quantity: 1, unit_price: money(order.shippingCents), category_id: "services" }]
+      : []),
+  ];
+
+  let payer: MpPayer;
+  let paymentMethod: MpCreateOrderBody["transactions"]["payments"][number]["payment_method"];
+  let expirationTime: string | undefined;
   if (payment.kind === "card") {
-    body = {
-      ...base,
+    payer = {
+      email: payment.email,
+      first_name: firstName,
+      last_name: rest.join(" ") || undefined,
+      identification: { type: payment.docType, number: payment.docNumber },
+      phone,
+    };
+    paymentMethod = {
+      id: payment.paymentMethodId,
+      type: "credit_card",
       token: payment.token,
       installments: Math.min(Math.max(1, Math.trunc(payment.installments)), maxInstallments),
-      payment_method_id: payment.paymentMethodId,
-      ...(payment.issuerId ? { issuer_id: Number(payment.issuerId) } : {}),
-      payer: { email: payment.email, identification: { type: payment.docType, number: payment.docNumber } },
+      statement_descriptor: "PETITLACOS",
     };
   } else if (payment.kind === "pix") {
-    body = {
-      ...base,
-      payment_method_id: "pix",
-      date_of_expiration: new Date(Date.now() + PIX_MINUTES * 60_000).toISOString(),
-      payer: {
-        email: payment.email,
-        first_name: payment.firstName || order.customerName.split(" ")[0],
-        last_name: payment.lastName || order.customerName.split(" ").slice(1).join(" ") || undefined,
-        identification: { type: payment.docType || "CPF", number: payment.docNumber || order.customerCpf || "" },
-      },
+    const docNumber = payment.docNumber || order.customerCpf || "";
+    payer = {
+      email: payment.email,
+      first_name: payment.firstName || firstName,
+      last_name: payment.lastName || rest.join(" ") || undefined,
+      ...(docNumber ? { identification: { type: payment.docType || "CPF", number: docNumber } } : {}),
+      phone,
     };
+    paymentMethod = { id: "pix", type: "bank_transfer" };
+    expirationTime = `PT${PIX_MINUTES}M`;
   } else {
-    body = {
-      ...base,
-      payment_method_id: payment.paymentMethodId,
-      date_of_expiration: new Date(Date.now() + BOLETO_DAYS * 24 * 60 * 60_000).toISOString(),
-      payer: {
-        email: payment.email,
-        first_name: payment.firstName,
-        last_name: payment.lastName,
-        identification: { type: payment.docType, number: payment.docNumber },
-        address: {
-          zip_code: payment.address.zipCode,
-          street_name: payment.address.streetName,
-          street_number: payment.address.streetNumber,
-          neighborhood: payment.address.neighborhood,
-          city: payment.address.city,
-          federal_unit: payment.address.federalUnit,
-        },
+    payer = {
+      email: payment.email,
+      first_name: payment.firstName,
+      last_name: payment.lastName,
+      identification: { type: payment.docType, number: payment.docNumber },
+      phone,
+      address: {
+        zip_code: payment.address.zipCode,
+        street_name: payment.address.streetName,
+        street_number: payment.address.streetNumber || "S/N",
+        neighborhood: payment.address.neighborhood,
+        city: payment.address.city,
+        state: payment.address.federalUnit,
       },
     };
+    paymentMethod = { id: "boleto", type: "ticket" };
+    expirationTime = `P${BOLETO_DAYS}D`;
   }
 
-  let mp: MpPayment;
+  const body: MpCreateOrderBody = {
+    type: "online",
+    processing_mode: "automatic",
+    total_amount: total,
+    external_reference: order.id,
+    description: `Pedido #${order.number} - Petit Laços`,
+    payer,
+    items,
+    transactions: { payments: [{ amount: total, payment_method: paymentMethod, ...(expirationTime ? { expiration_time: expirationTime } : {}) }] },
+  };
+
+  let mpOrder: MpOrder;
   try {
-    mp = await createMpPayment(body, randomUUID());
+    mpOrder = await createMpOrder(body, randomUUID());
   } catch (error) {
     console.error("[mercadopago] falha ao criar pagamento", describeMpError(error));
     throw new UserFacingError("Não conseguimos falar com o Mercado Pago agora. Confira os dados e tente de novo em instantes.");
   }
-  const result = await applyMpPayment(mp);
-  return { paymentId: String(mp.id), status: mp.status ?? "pending", statusDetail: mp.status_detail ?? null, orderStatus: result?.orderStatus ?? order.status };
+  const charge = chargeFromOrder(mpOrder);
+  if (!charge) throw new UserFacingError("O Mercado Pago não confirmou o pagamento. Tente de novo em instantes.");
+  const result = await applyMpCharge(charge);
+  return { paymentId: charge.id, status: clientStatus(charge.status), statusDetail: charge.statusDetail, orderStatus: result?.orderStatus ?? order.status };
+}
+
+/** Status simples que o formulário de pagamento entende. */
+function clientStatus(status: PaymentStatus): "approved" | "rejected" | "pending" {
+  if (status === "APROVADO") return "approved";
+  if (status === "RECUSADO" || status === "CANCELADO" || status === "EXPIRADO") return "rejected";
+  return "pending";
 }
 
 async function getPayableOrder(token: string) {
@@ -305,43 +326,41 @@ async function getPayableOrder(token: string) {
 
 function describeMpError(error: unknown) {
   if (error && typeof error === "object") {
-    const e = error as { message?: string; status?: number; cause?: unknown };
-    return { message: e.message, status: e.status, cause: e.cause };
+    const e = error as { message?: string; status?: number; cause?: unknown; body?: unknown };
+    return { message: e.message, status: e.status, cause: e.cause, body: e.body };
   }
   return error;
 }
 
 /**
  * Aplica um pagamento do Mercado Pago ao pedido (usado ao pagar, no aviso/webhook e na conferência).
- * Idempotente: pode ser chamado várias vezes com o mesmo pagamento.
+ * Idempotente: pode ser chamado várias vezes com a mesma order.
  * Só confirma se o pagamento é deste pedido, em reais e no valor certo.
  */
-export async function applyMpPayment(mp: MpPayment): Promise<{ orderId: string; orderStatus: OrderStatus } | null> {
-  if (!mp.id || !mp.external_reference) return null;
-  const order = await db.order.findUnique({ where: { id: mp.external_reference }, include: { reservations: true } });
+export async function applyMpCharge(mp: MpCharge): Promise<{ orderId: string; orderStatus: OrderStatus } | null> {
+  if (!mp.externalReference) return null;
+  const order = await db.order.findUnique({ where: { id: mp.externalReference }, include: { reservations: true } });
   if (!order) return null;
 
-  const status = mapPaymentStatus(mp.status, mp.status_detail);
-  const amountCents = Math.round(Number(mp.transaction_amount ?? 0) * 100);
-  const amountOk = mp.currency_id === "BRL" && amountCents === order.totalCents;
-  const tx = mp.point_of_interaction?.transaction_data;
+  const status = mp.status;
+  const amountOk = mp.currency === "BRL" && mp.amountCents === order.totalCents;
 
   const data = {
     orderId: order.id,
     gateway: "mercadopago",
-    method: mapPaymentMethod(mp.payment_type_id, mp.payment_method_id),
+    method: mp.method,
     status,
-    amountCents,
-    installments: mp.installments ?? null,
-    pixQrCode: tx?.qr_code ?? null,
-    pixQrCodeBase64: tx?.qr_code_base64 ?? null,
-    pixExpiresAt: mp.payment_method_id === "pix" && mp.date_of_expiration ? new Date(mp.date_of_expiration) : null,
-    boletoUrl: mp.payment_type_id === "ticket" ? (mp.transaction_details?.external_resource_url ?? null) : null,
-    statusDetail: mp.status_detail ?? null,
-    rawResponse: safeRaw(mp),
-    approvedAt: mp.date_approved ? new Date(mp.date_approved) : null,
+    amountCents: mp.amountCents,
+    installments: mp.installments,
+    pixQrCode: mp.pixQrCode,
+    pixQrCodeBase64: mp.pixQrCodeBase64,
+    pixExpiresAt: mp.method === "PIX" ? mp.expiresAt : null,
+    boletoUrl: mp.boletoUrl,
+    statusDetail: mp.statusDetail,
+    rawResponse: JSON.parse(JSON.stringify(mp.raw)) as Prisma.InputJsonValue,
+    approvedAt: mp.approvedAt,
   };
-  await db.payment.upsert({ where: { externalId: String(mp.id) }, create: { externalId: String(mp.id), ...data }, update: data });
+  await db.payment.upsert({ where: { externalId: mp.id }, create: { externalId: mp.id, ...data }, update: data });
 
   if (status === "APROVADO") {
     if (!amountOk) {
@@ -351,7 +370,7 @@ export async function applyMpPayment(mp: MpPayment): Promise<{ orderId: string; 
       });
       return { orderId: order.id, orderStatus: order.status };
     }
-    return { orderId: order.id, orderStatus: await markPaid(order.id, String(mp.id)) };
+    return { orderId: order.id, orderStatus: await markPaid(order.id, mp.id) };
   }
 
   if (status === "REEMBOLSADO" && order.paidAt && order.status !== "REEMBOLSADO") {
@@ -364,8 +383,7 @@ export async function applyMpPayment(mp: MpPayment): Promise<{ orderId: string; 
 
   // Pix/boleto gerado ou cartão em análise: segura o estoque até o vencimento
   if ((status === "PENDENTE" || status === "EM_ANALISE") && order.status === "AGUARDANDO_PAGAMENTO") {
-    const until =
-      mp.date_of_expiration ? new Date(new Date(mp.date_of_expiration).getTime() + 60 * 60_000) : new Date(Date.now() + 2 * 24 * 60 * 60_000);
+    const until = mp.expiresAt ? new Date(mp.expiresAt.getTime() + 60 * 60_000) : new Date(Date.now() + 2 * 24 * 60 * 60_000);
     await db.stockReservation.updateMany({ where: { orderId: order.id, releasedAt: null, expiresAt: { lt: until } }, data: { expiresAt: until } });
   }
   return { orderId: order.id, orderStatus: order.status };
@@ -395,26 +413,6 @@ async function markPaid(orderId: string, mpPaymentId: string): Promise<OrderStat
   });
 }
 
-function safeRaw(mp: MpPayment): Prisma.InputJsonValue {
-  // Guarda só o necessário para conferência (nada de dados completos do cartão)
-  return JSON.parse(
-    JSON.stringify({
-      id: mp.id,
-      status: mp.status,
-      status_detail: mp.status_detail,
-      payment_method_id: mp.payment_method_id,
-      payment_type_id: mp.payment_type_id,
-      transaction_amount: mp.transaction_amount,
-      installments: mp.installments,
-      date_created: mp.date_created,
-      date_approved: mp.date_approved,
-      date_of_expiration: mp.date_of_expiration,
-      card_last_four: mp.card?.last_four_digits,
-      live_mode: mp.live_mode,
-    }),
-  ) as Prisma.InputJsonValue;
-}
-
 /** Consulta no Mercado Pago os pagamentos pendentes do pedido (reserva para quando o aviso atrasa). */
 export async function refreshOrderPayments(orderId: string): Promise<void> {
   const pending = await db.payment.findMany({
@@ -423,7 +421,9 @@ export async function refreshOrderPayments(orderId: string): Promise<void> {
   });
   for (const p of pending) {
     try {
-      await applyMpPayment(await getMpPayment(p.externalId!));
+      if (!p.externalId!.startsWith("ORD")) continue; // pagamento antigo da API Payments: não há o que consultar
+      const charge = chargeFromOrder(await getMpOrder(p.externalId!));
+      if (charge) await applyMpCharge(charge);
     } catch (error) {
       console.error("[mercadopago] falha ao consultar pagamento", describeMpError(error));
     }
