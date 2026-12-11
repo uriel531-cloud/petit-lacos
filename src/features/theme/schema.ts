@@ -10,7 +10,20 @@ import { z } from "zod";
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida (use #RRGGBB)");
 const id = z.string().min(1).max(64);
 const shortText = z.string().max(160);
-const href = z.string().max(500);
+/**
+ * Links e imagens do editor. Aceita caminhos da loja ("/produtos"), https://, http://,
+ * mailto: e tel:. Qualquer outro esquema (javascript:, data:, vbscript:…) vira "" —
+ * neutraliza em vez de recusar, para um link ruim não derrubar o tema inteiro.
+ * Os navegadores ignoram espaços e caracteres de controle no esquema, então eles
+ * são removidos antes da checagem (ex.: "java\tscript:").
+ */
+const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:"]);
+export function safeHref(value: string): string {
+  const compact = value.replace(/[\u0000- \u007F]/g, "");
+  const scheme = /^([a-z][a-z0-9+.-]*:)/i.exec(compact)?.[1]?.toLowerCase();
+  return scheme && !SAFE_SCHEMES.has(scheme) ? "" : value;
+}
+const href = z.string().max(500).transform(safeHref);
 const isoDate = z.string().max(40).nullable();
 
 // ── Fontes ──────────────────────────────────────────────────────────────

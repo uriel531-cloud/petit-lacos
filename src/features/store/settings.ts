@@ -32,7 +32,7 @@ export async function getPublicStoreSettings(): Promise<PublicStoreSettings> {
       Object.entries(templates).filter((e): e is [string, string] => typeof e[1] === "string"),
     ),
     nationwideShippingEnabled: s?.nationwideShippingEnabled ?? false,
-    pixDiscountPercent: s?.pixDiscountPercent ?? 5,
+    pixDiscountPercent: s?.pixDiscountPercent ?? 0,
     maxInstallmentsNoInterest: s?.maxInstallmentsNoInterest ?? 3,
     servedAreas: s?.servedAreas ?? [],
     instagramUrl: s?.instagramUrl ?? null,

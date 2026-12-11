@@ -8,7 +8,7 @@ import { saveSeasonalSchedule } from "@/features/theme/actions";
 import { addNatalContent, hasNatalContent, removeNatalContent } from "@/features/theme/natal-content";
 import { applyPreset, PRESETS } from "@/features/theme/presets";
 
-const NATAL_THUMBS = ["/natal/ursinho-de-trico.webp", "/natal/presente-laco-vermelho.webp", "/natal/arvore-enfeites.webp", "/natal/estrela-dourada.webp"];
+const NATAL_THUMBS = ["/fotos/bebe-teddy-noel.webp", "/produtos/laco-noel-cetim.webp", "/fotos/menina-laco-vermelho.webp", "/produtos/parzinho-brilho-de-natal.webp"];
 
 import { useEditor } from "./editor-context";
 import { DateTimeField, Group, SelectField } from "./fields";

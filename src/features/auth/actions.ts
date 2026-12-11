@@ -18,10 +18,32 @@ const loginSchema = z.object({
   proximo: z.string().optional(),
 });
 
-// Limite simples de tentativas (por e-mail + IP) — 5 erros em 15 minutos
+// Limite de tentativas, em duas camadas:
+//  1) memória, por e-mail + IP: 5 erros em 15 minutos (rápido, barra robôs na hora);
+//  2) banco, por e-mail (qualquer IP): 10 erros em 15 minutos. Vale mesmo se o
+//     servidor reiniciar, em vários servidores e se a pessoa trocar de internet.
 const attempts = new Map<string, { count: number; until: number }>();
 const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS_PER_EMAIL = 10;
 const WINDOW_MS = 15 * 60 * 1000;
+const FAILED_LOGIN = "painel.login-falhou";
+
+/** Erros de login deste e-mail na janela, contando só depois do último login certo. */
+async function recentFailures(email: string, since: Date) {
+  const lastSuccess = await db.activityLog.findFirst({
+    where: { action: "painel.login", user: { email } },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  const from = lastSuccess && lastSuccess.createdAt > since ? lastSuccess.createdAt : since;
+  return db.activityLog.count({ where: { action: FAILED_LOGIN, entityType: "login", entityId: email, createdAt: { gt: from } } });
+}
+
+/** Evita que o mapa em memória cresça sem limite. */
+function pruneAttempts(now: number) {
+  if (attempts.size < 1000) return;
+  for (const [key, value] of attempts) if (value.until <= now) attempts.delete(key);
+}
 
 function safeNext(next: string | undefined) {
   return next && next.startsWith("/admin") && !next.startsWith("//") ? next : "/admin";
@@ -32,13 +54,18 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   const { email, password, proximo } = parsed.data;
 
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const h = await headers();
+  const ip = (h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0])?.trim().slice(0, 64) || "local";
   const key = `${email}|${ip}`;
   const now = Date.now();
+  pruneAttempts(now);
   const entry = attempts.get(key);
   if (entry && entry.count >= MAX_ATTEMPTS && entry.until > now) {
     const minutes = Math.ceil((entry.until - now) / 60000);
     return { error: `Muitas tentativas. Tente de novo em ${minutes} min.`, email };
+  }
+  if ((await recentFailures(email, new Date(now - WINDOW_MS))) >= MAX_ATTEMPTS_PER_EMAIL) {
+    return { error: "Muitas tentativas para este e-mail. Tente de novo em 15 min.", email };
   }
 
   const user = await db.user.findUnique({ where: { email } });
@@ -47,6 +74,9 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   if (!user || !valid || !user.active || user.role === "CLIENTE") {
     const current = entry && entry.until > now ? entry.count : 0;
     attempts.set(key, { count: current + 1, until: now + WINDOW_MS });
+    await db.activityLog
+      .create({ data: { action: FAILED_LOGIN, entityType: "login", entityId: email, ip } })
+      .catch((error) => console.error("[login] falha ao registrar tentativa", error));
     return { error: "E-mail ou senha incorretos.", email };
   }
 

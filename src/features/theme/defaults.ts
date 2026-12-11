@@ -65,7 +65,7 @@ const SECOND_SLIDE: HeroSlide = {
     gradientAngle: 160,
   },
   overlay: { tone: "claro", opacity: 0 },
-  sideImage: "/demo/teddy-noel.webp",
+  sideImage: "/fotos/bebe-teddy-noel.webp",
 };
 
 const DEFAULT_SECTIONS: HomeSection[] = [
@@ -77,7 +77,7 @@ const DEFAULT_SECTIONS: HomeSection[] = [
     background: "marca",
     spacing: "compacto",
     animation: "nenhuma",
-    text: "Feito à mão · Pix com desconto · Entrega combinada pelo WhatsApp · Presente com carinho",
+    text: "Feito à mão · Até 3x sem juros · Entrega combinada pelo WhatsApp · Presente com carinho",
     speedSeconds: 28,
   },
   {
@@ -114,10 +114,10 @@ const DEFAULT_SECTIONS: HomeSection[] = [
     animation: "herdar",
     title: "Para cada momento",
     tiles: [
-      { id: "t1", title: "Natal", text: "Ursinhos e vermelho", image: "/demo/teddy-noel.webp", href: "/produtos?colecao=natal", size: "grande" },
-      { id: "t2", title: "Faixinhas Baby", text: "Macias para os pequenos", image: "/demo/faixinha-baby-floral.webp", href: "/produtos?categoria=faixinhas-baby", size: "largo" },
-      { id: "t3", title: "Parzinhos", text: "Para chiquinhas", image: "/demo/parzinho-tweed.webp", href: "/produtos?categoria=parzinhos", size: "pequeno" },
-      { id: "t4", title: "Laços", text: "Do dia a dia à festa", image: "/demo/laco-trama.webp", href: "/produtos?categoria=lacos", size: "pequeno" },
+      { id: "t1", title: "Natal", text: "Ursinhos e vermelho", image: "/fotos/bebe-teddy-noel.webp", href: "/produtos?colecao=natal", size: "grande" },
+      { id: "t2", title: "Faixinhas Baby", text: "Macias para os pequenos", image: "/produtos/faixinha-baby-lilas.webp", href: "/produtos?categoria=faixinhas-baby", size: "largo" },
+      { id: "t3", title: "Parzinhos", text: "Para chiquinhas", image: "/produtos/parzinho-tweed.webp", href: "/produtos?categoria=parzinhos", size: "pequeno" },
+      { id: "t4", title: "Laços", text: "Do dia a dia à festa", image: "/fotos/menina-laco-off-white.webp", href: "/produtos?categoria=lacos", size: "pequeno" },
     ],
   },
   {
@@ -144,7 +144,7 @@ const DEFAULT_SECTIONS: HomeSection[] = [
     animation: "herdar",
     items: [
       { id: "b1", icon: "mao", title: "Feito à mão", text: "Cada laço é costurado com carinho" },
-      { id: "b2", icon: "pix", title: "Pix com desconto", text: "Pague no Pix e economize" },
+      { id: "b2", icon: "pix", title: "Pix ou cartão", text: "Parcele em até 3x sem juros" },
       { id: "b3", icon: "seguro", title: "Compra segura", text: "Pagamento pelo Mercado Pago" },
       { id: "b4", icon: "whatsapp", title: "Entrega combinada", text: "Direto com a gente no WhatsApp" },
     ],
@@ -171,8 +171,8 @@ const DEFAULT_SECTIONS: HomeSection[] = [
     spacing: "padrao",
     animation: "herdar",
     banners: [
-      { id: "bd1", title: "Parzinhos", text: "Combinam com tudo", image: "/demo/parzinho-candy.webp", href: "/produtos?categoria=parzinhos", cta: "Ver parzinhos" },
-      { id: "bd2", title: "Faixinhas", text: "Conforto para bebês", image: "/demo/faixinha-baby-lilas.webp", href: "/produtos?categoria=faixinhas-baby", cta: "Ver faixinhas" },
+      { id: "bd1", title: "Parzinhos", text: "Combinam com tudo", image: "/produtos/parzinho-candy.webp", href: "/produtos?categoria=parzinhos", cta: "Ver parzinhos" },
+      { id: "bd2", title: "Faixinhas", text: "Conforto para bebês", image: "/produtos/faixinha-baby-lilas.webp", href: "/produtos?categoria=faixinhas-baby", cta: "Ver faixinhas" },
     ],
   },
   {
@@ -218,7 +218,7 @@ const DEFAULT_SECTIONS: HomeSection[] = [
     title: "Siga no Instagram",
     handle: "@petitlacos",
     url: "https://instagram.com/",
-    images: ["/demo/laco-de-linho.webp", "/demo/parzinho-candy.webp", "/demo/faixinha-baby-lilas.webp", "/demo/laco-trama.webp"],
+    images: ["/fotos/bebe-estrela-dourada.webp", "/fotos/menina-laco-vermelho.webp", "/fotos/bebe-brilho-de-natal.webp", "/fotos/menina-laco-off-white.webp"],
   },
   {
     id: "sec-newsletter",
@@ -280,7 +280,7 @@ export const DEFAULT_THEME: Theme = {
   },
   announcement: {
     enabled: true,
-    messages: ["Seu próximo laço favorito está aqui", "Pague no Pix e ganhe desconto", "Entrega combinada pelo WhatsApp"],
+    messages: ["Seu próximo laço favorito está aqui", "Parcele em até 3x sem juros", "Entrega combinada pelo WhatsApp"],
     rotateSeconds: 5,
     link: "",
     dismissible: true,

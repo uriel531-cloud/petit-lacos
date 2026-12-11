@@ -1,6 +1,6 @@
 /**
- * "Conteúdo de Natal": slide do hero + seções com fotos natalinas
- * (Unsplash, licença livre — créditos em public/natal/CREDITOS.md).
+ * "Conteúdo de Natal": slide do hero + seções com fotos da coleção de Natal da loja.
+ * O fundo do slide ainda usa uma foto do Unsplash (créditos em public/natal/CREDITOS.md).
  * Tudo com id "natal-…" para poder adicionar e remover de uma vez.
  */
 import { DEFAULT_HERO_SLIDE } from "./defaults";
@@ -40,7 +40,7 @@ export const NATAL_SLIDE: HeroSlide = {
     focusY: 40,
   },
   overlay: { tone: "escuro", opacity: 45 },
-  sideImage: `${N}/presente-laco-vermelho.webp`,
+  sideImage: "/fotos/menina-laco-vermelho.webp",
   height: "media",
 };
 
@@ -64,10 +64,10 @@ export const NATAL_SECTIONS: HomeSection[] = [
     animation: "herdar",
     title: "Clima de Natal",
     tiles: [
-      { id: "natal-t1", title: "Primeira foto de Natal", text: "Ursinhos e tricô para os pequenos", image: `${N}/ursinho-de-trico.webp`, href: "/produtos?colecao=natal", size: "grande" },
-      { id: "natal-t2", title: "Embrulhado com carinho", text: "Pronto para presentear", image: `${N}/presente-luzes.webp`, href: "/produtos?colecao=kits-para-presente", size: "largo" },
-      { id: "natal-t3", title: "Brilho de festa", text: "Dourado e vermelho", image: `${N}/estrela-dourada.webp`, href: "/produtos?colecao=natal", size: "pequeno" },
-      { id: "natal-t4", title: "Docinhos de Natal", text: "Laços que combinam", image: `${N}/biscoitos-estrela.webp`, href: "/produtos", size: "pequeno" },
+      { id: "natal-t1", title: "Primeira foto de Natal", text: "Ursinhos e tricô para os pequenos", image: "/fotos/bebe-teddy-noel.webp", href: "/produtos?colecao=natal", size: "grande" },
+      { id: "natal-t2", title: "Embrulhado com carinho", text: "Pronto para presentear", image: "/fotos/bebe-brilho-de-natal.webp", href: "/produtos?colecao=kits-para-presente", size: "largo" },
+      { id: "natal-t3", title: "Brilho de festa", text: "Dourado e vermelho", image: "/produtos/parzinho-brilho-de-natal.webp", href: "/produtos?colecao=natal", size: "pequeno" },
+      { id: "natal-t4", title: "Docinhos de Natal", text: "Laços que combinam", image: "/fotos/bebe-estrela-dourada.webp", href: "/produtos", size: "pequeno" },
     ],
   },
   {
@@ -78,8 +78,8 @@ export const NATAL_SECTIONS: HomeSection[] = [
     spacing: "padrao",
     animation: "herdar",
     banners: [
-      { id: "natal-b1", title: "Presente pronto", text: "Laço + embalagem de Natal", image: `${N}/presente-laco-vermelho.webp`, href: "/produtos?colecao=kits-para-presente", cta: "Ver kits" },
-      { id: "natal-b2", title: "Look de Natal", text: "Vermelho, xadrez e dourado", image: `${N}/arvore-enfeites.webp`, href: "/produtos?colecao=natal", cta: "Ver coleção" },
+      { id: "natal-b1", title: "Presente pronto", text: "Laço + embalagem de Natal", image: "/produtos/laco-noel-cetim.webp", href: "/produtos?colecao=kits-para-presente", cta: "Ver kits" },
+      { id: "natal-b2", title: "Look de Natal", text: "Vermelho, xadrez e dourado", image: "/fotos/menina-laco-vermelho.webp", href: "/produtos?colecao=natal", cta: "Ver coleção" },
     ],
   },
   {

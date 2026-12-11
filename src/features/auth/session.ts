@@ -74,10 +74,22 @@ export async function requireAdminPage(next = "/admin"): Promise<AdminUser> {
   return user;
 }
 
+/** Erro com mensagem pensada para quem usa o painel (pode ser mostrada na tela). */
+export class UserFacingError extends Error {
+  override name = "UserFacingError";
+}
+
 /** Para Server Actions: lança erro se não tiver a permissão. */
 export async function requirePermission(permission: Permission): Promise<AdminUser> {
   const user = await getAdminUser();
-  if (!user) throw new Error("Sessão expirada. Entre novamente.");
-  if (!user.can(permission)) throw new Error("Você não tem permissão para esta ação.");
+  if (!user) throw new UserFacingError("Sessão expirada. Entre novamente.");
+  if (!user.can(permission)) throw new UserFacingError("Você não tem permissão para esta ação.");
   return user;
+}
+
+/** Mensagem segura para a tela: detalhes técnicos ficam só no log do servidor. */
+export function publicErrorMessage(error: unknown, fallback = "Algo deu errado. Tente de novo."): string {
+  if (error instanceof UserFacingError) return error.message;
+  console.error("[painel]", error);
+  return fallback;
 }

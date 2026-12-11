@@ -9,7 +9,7 @@ import sharp from "sharp";
 import { z } from "zod";
 
 import type { Prisma } from "@/generated/prisma/client";
-import { requirePermission } from "@/features/auth/session";
+import { publicErrorMessage, requirePermission } from "@/features/auth/session";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 
@@ -31,7 +31,7 @@ async function currentRow() {
 }
 
 function fail(error: unknown): ActionResult {
-  return { ok: false, error: error instanceof Error ? error.message : "Algo deu errado. Tente de novo." };
+  return { ok: false, error: publicErrorMessage(error) };
 }
 
 /** Salva o rascunho (chamado automaticamente pelo editor a cada alteração). */
@@ -184,6 +184,10 @@ const MAX_BYTES = 8 * 1024 * 1024;
 export async function uploadThemeImage(formData: FormData): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   try {
     const user = await requirePermission("EDITAR_TEMA");
+    // Na Vercel os arquivos do site são somente leitura: o envio vai para o Cloudinary (Fase 2)
+    if (process.env.VERCEL) {
+      return { ok: false, error: "No site publicado o envio de imagens chega com o Cloudinary (Fase 2). Por enquanto, escolha uma imagem da galeria ou cole um link." };
+    }
     const file = formData.get("arquivo");
     if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Escolha uma imagem." };
     if (!ALLOWED_TYPES.includes(file.type)) return { ok: false, error: "Use JPG, PNG, WebP ou AVIF." };
@@ -199,6 +203,6 @@ export async function uploadThemeImage(formData: FormData): Promise<{ ok: true; 
     await logActivity(user.id, "tema.imagem-enviada", { entityType: "arquivo", entityId: name });
     return { ok: true, url: `/uploads/tema/${name}` };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Falha no envio." };
+    return { ok: false, error: publicErrorMessage(error, "Não foi possível enviar essa imagem. Tente outra foto.") };
   }
 }

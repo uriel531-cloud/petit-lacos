@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Aparência", robots: { index: false 
 /** Imagens que a dona pode escolher com um clique (marca, demonstração e enviadas). */
 async function availableImages(): Promise<string[]> {
   const list: string[] = [siteConfig.logo.withBackground, siteConfig.logo.transparent, siteConfig.logo.symbol, siteConfig.logo.avatar];
-  for (const folder of ["natal", "demo", "uploads/tema"]) {
+  for (const folder of ["produtos", "fotos", "natal", "demo", "uploads/tema"]) {
     try {
       const files = await readdir(path.join(process.cwd(), "public", folder));
       list.push(...files.filter((f) => /\.(webp|png|jpe?g|avif)$/i.test(f)).map((f) => `/${folder}/${f}`));
