@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireAdminPage } from "@/features/auth/session";
+import { deliveryLabel, formatSchedule } from "@/features/orders/delivery";
 import { ORDER_STATUS, PAYMENT_METHOD } from "@/features/orders/labels";
 import { releaseExpiredOrders } from "@/features/orders/service";
 import type { Prisma } from "@/generated/prisma/client";
@@ -46,6 +47,7 @@ async function OrderList({ searchParams }: { searchParams: PageProps<"/admin/ped
       take: 100,
       include: {
         items: { select: { quantity: true } },
+        localDelivery: { select: { method: true, scheduledAt: true } },
         payments: { where: { status: "APROVADO" }, select: { method: true, installments: true, amountCents: true } },
       },
     }),
@@ -97,6 +99,12 @@ async function OrderList({ searchParams }: { searchParams: PageProps<"/admin/ped
                       {qty === 1 ? "item" : "itens"}
                       {paid ? ` · ${PAYMENT_METHOD[paid.method]}${paid.installments && paid.installments > 1 ? ` ${paid.installments}x` : ""}` : ""}
                     </span>
+                    {o.localDelivery ? (
+                      <span className="block truncate text-sm font-semibold text-primary">
+                        {deliveryLabel(o.localDelivery.method)}
+                        {o.localDelivery.scheduledAt ? ` · ${formatSchedule(o.localDelivery.scheduledAt)}` : ""}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="hidden font-semibold tabular-nums sm:block">{formatBRL(o.totalCents)}</span>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${status.className}`}>{status.label}</span>

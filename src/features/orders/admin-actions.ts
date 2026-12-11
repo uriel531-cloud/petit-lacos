@@ -55,6 +55,12 @@ export async function setOrderStatusAction(input: unknown): Promise<AdminOrderRe
       });
       if (r.count === 0) return false;
       await tx.orderStatusHistory.create({ data: { orderId, fromStatus: order.status, toStatus: status, note: note || null, changedById: user.id } });
+      if (status === "ENTREGA_COMBINADA" || status === "ENTREGUE") {
+        await tx.localDelivery.updateMany({
+          where: { orderId },
+          data: status === "ENTREGA_COMBINADA" ? { arrangedAt: new Date(), arrangedById: user.id } : { deliveredAt: new Date() },
+        });
+      }
       return true;
     });
     if (!changed) throw new UserFacingError("O pedido mudou enquanto você olhava. Recarregue a página.");

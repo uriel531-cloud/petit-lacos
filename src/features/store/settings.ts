@@ -20,6 +20,8 @@ export type PublicStoreSettings = {
   maxInstallmentsNoInterest: number;
   servedAreas: string[];
   instagramUrl: string | null;
+  /** Taxa da entrega por motoboy, em centavos (retirada é grátis). */
+  motoboyFeeCents: number;
   /** Pagamento pelo site ligado (só quando as chaves do Mercado Pago estão configuradas). */
   onlinePayment: boolean;
 };
@@ -42,6 +44,7 @@ export async function getPublicStoreSettings(): Promise<PublicStoreSettings> {
     maxInstallmentsNoInterest: s?.maxInstallmentsNoInterest ?? 3,
     servedAreas: s?.servedAreas ?? [],
     instagramUrl: s?.instagramUrl ?? null,
+    motoboyFeeCents: s?.motoboyFeeCents ?? 1500,
     onlinePayment: isMercadoPagoConfigured(),
   };
 }

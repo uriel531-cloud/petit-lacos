@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, ExternalLink, PackageX, ShieldCheck } from "lucide-react";
+import { CalendarClock, CheckCircle2, Clock, ExternalLink, PackageX, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,12 +8,13 @@ import { WhatsAppIcon } from "@/components/store/layout/whatsapp-button";
 import { PaymentBrick } from "@/components/store/order/payment-brick";
 import { CheckPaymentButton, PixBox, WaitingPoll } from "@/components/store/order/payment-waiting";
 import { SmartImage } from "@/components/store/smart-image";
+import { deliveryLabel, formatSchedule, scheduleMessage } from "@/features/orders/delivery";
 import { ORDER_STATUS, PAID_STATUSES, PAYMENT_METHOD } from "@/features/orders/labels";
 import { refreshOrderPayments, releaseExpiredOrders } from "@/features/orders/service";
 import { mercadoPagoPublicKey } from "@/features/payments/mercadopago";
 import { rejectionMessage } from "@/features/payments/messages";
 import { getPublicStoreSettings } from "@/features/store/settings";
-import { fillTemplate, whatsappLink } from "@/features/whatsapp/links";
+import { whatsappLink } from "@/features/whatsapp/links";
 import { db } from "@/lib/db";
 import { formatBRL } from "@/lib/money";
 
@@ -29,7 +30,7 @@ export function generateStaticParams() {
 async function loadOrder(token: string) {
   return db.order.findUnique({
     where: { publicToken: token },
-    include: { items: true, payments: { orderBy: { createdAt: "desc" } }, reservations: { where: { releasedAt: null } } },
+    include: { items: true, localDelivery: true, payments: { orderBy: { createdAt: "desc" } }, reservations: { where: { releasedAt: null } } },
   });
 }
 
@@ -60,10 +61,28 @@ async function OrderPage({ params }: { params: PageProps<"/pedido/[codigo]">["pa
   const reservedUntil = order.reservations.length ? new Date(Math.min(...order.reservations.map((r) => r.expiresAt.getTime()))) : null;
 
   const itemsText = order.items.map((i) => `${i.quantity}x ${i.productName}${i.variantName ? ` (${i.variantName})` : ""}`).join(", ");
-  const whatsappMessage = fillTemplate(
-    settings.whatsappTemplates.combinarEntrega ?? "Olá! Sou {nome} e fiz o pedido #{pedido} ({itens}), total {total}. Quero combinar a entrega.",
-    { nome: order.customerName.split(" ")[0] ?? order.customerName, pedido: order.number, itens: itemsText, total: formatBRL(order.totalCents) },
-  );
+  const delivery = order.localDelivery;
+  // Mensagem com o agendamento escolhido no checkout, pronta para mandar no WhatsApp da loja
+  const whatsappMessage = scheduleMessage({
+    name: order.customerName,
+    orderNumber: order.number,
+    items: itemsText,
+    total: formatBRL(order.totalCents),
+    paid,
+    method: delivery?.method,
+    scheduledAt: delivery?.scheduledAt ?? null,
+    address: delivery?.location,
+  });
+  const scheduleBox = delivery ? (
+    <div className="flex items-start gap-3 rounded-lg bg-muted/60 p-4 text-left text-sm">
+      <CalendarClock className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+      <span>
+        <span className="block font-semibold">{deliveryLabel(delivery.method)}</span>
+        {delivery.scheduledAt ? <span className="block">{formatSchedule(delivery.scheduledAt)} (a confirmar)</span> : null}
+        {delivery.method === "MOTOBOY" && delivery.location ? <span className="block text-muted-foreground">{delivery.location}</span> : null}
+      </span>
+    </div>
+  ) : null;
   const [firstName, ...rest] = order.customerName.split(" ");
 
   return (
@@ -83,11 +102,12 @@ async function OrderPage({ params }: { params: PageProps<"/pedido/[codigo]">["pa
               <CheckCircle2 className="mx-auto size-12 text-primary" aria-hidden />
               <h2 className="font-heading text-3xl">Pagamento aprovado!</h2>
               <p className="text-muted-foreground">
-                Obrigada pela compra 💙 Agora é só combinar a entrega com a gente pelo WhatsApp: retirada, entrega em mãos ou motoboy.
+                Obrigada pela compra 💙 Agora mande o seu agendamento para a gente confirmar pelo WhatsApp — a mensagem já vai pronta.
               </p>
+              {scheduleBox}
               {settings.whatsappMain ? (
                 <a href={whatsappLink(settings.whatsappMain, whatsappMessage)} target="_blank" rel="noopener noreferrer" className="btn-theme w-full">
-                  <WhatsAppIcon className="size-5" /> Combinar entrega no WhatsApp
+                  <WhatsAppIcon className="size-5" /> {delivery?.scheduledAt ? "Enviar agendamento no WhatsApp" : "Combinar entrega no WhatsApp"}
                 </a>
               ) : null}
               <p className="text-xs text-muted-foreground">Guarde este link: é por ele que você acompanha o pedido.</p>
@@ -178,7 +198,20 @@ async function OrderPage({ params }: { params: PageProps<"/pedido/[codigo]">["pa
               </li>
             ))}
           </ul>
-          <div className="flex items-baseline justify-between border-t pt-3">
+          {order.shippingCents > 0 || delivery ? (
+            <div className="space-y-1 border-t pt-3 text-sm">
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span className="tabular-nums">{formatBRL(order.subtotalCents)}</span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>{deliveryLabel(delivery?.method)}</span>
+                <span className="tabular-nums">{order.shippingCents > 0 ? formatBRL(order.shippingCents) : "grátis"}</span>
+              </div>
+              {delivery?.scheduledAt && !paid ? <p className="text-right text-xs text-muted-foreground">{formatSchedule(delivery.scheduledAt)}</p> : null}
+            </div>
+          ) : null}
+          <div className="mt-2 flex items-baseline justify-between border-t pt-3">
             <span className="font-semibold">Total</span>
             <span className="text-xl font-bold tabular-nums">{formatBRL(order.totalCents)}</span>
           </div>

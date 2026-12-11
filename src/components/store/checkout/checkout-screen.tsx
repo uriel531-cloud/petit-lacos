@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Loader2, Lock, ShoppingBag } from "lucide-react";
+import { AlertCircle, Bike, CalendarClock, Loader2, Lock, ShoppingBag, Store } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -9,6 +9,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createOrderAction, quoteCartAction } from "@/features/orders/actions";
+import {
+  addDays,
+  DELIVERY_LABEL,
+  formatSchedule,
+  MAX_ADVANCE_DAYS,
+  parseSchedule,
+  scheduleProblem,
+  TIME_SLOTS,
+  todayInBrazil,
+  type DeliveryMethod,
+} from "@/features/orders/delivery";
 import type { QuotedLine } from "@/features/orders/service";
 import { formatBrPhone, formatCpf } from "@/lib/br";
 import { formatBRL } from "@/lib/money";
@@ -28,7 +39,19 @@ export function CheckoutScreen() {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = useTransition();
-  const [form, setForm] = useState({ name: "", email: "", whatsapp: "", cpf: "", localArea: "", notes: "", website: "" });
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    whatsapp: "",
+    cpf: "",
+    deliveryMethod: "" as DeliveryMethod | "",
+    scheduleDate: "",
+    scheduleTime: "",
+    localArea: "",
+    notes: "",
+    website: "",
+  });
+  const today = useMemo(() => todayInBrazil(), []);
 
   const cartKey = useMemo(() => items.map((i) => `${i.variantId}:${i.quantity}`).join("|"), [items]);
 
@@ -51,9 +74,13 @@ export function CheckoutScreen() {
 
   const problems = quote?.lines.filter((l) => !l.ok) ?? [];
   const canSubmit = Boolean(quote) && problems.length === 0 && !pending;
+  const feeCents = form.deliveryMethod === "MOTOBOY" ? settings.motoboyFeeCents : 0;
+  // Só horários com a antecedência mínima (no dia de hoje, some os que já passaram)
+  const slots = form.scheduleDate ? TIME_SLOTS.filter((t) => { const w = parseSchedule(form.scheduleDate, t); return w && !scheduleProblem(w); }) : [];
+  const chosen = form.scheduleDate && form.scheduleTime ? parseSchedule(form.scheduleDate, form.scheduleTime) : null;
 
-  function set<K extends keyof typeof form>(key: K, value: string) {
-    setForm((f) => ({ ...f, [key]: value }));
+  function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
+    setForm((f) => ({ ...f, [key]: value, ...(key === "scheduleDate" ? { scheduleTime: "" } : {}) }));
     if (error?.field === key) setError(null);
   }
 
@@ -63,7 +90,8 @@ export function CheckoutScreen() {
     start(async () => {
       const result = await createOrderAction({
         ...form,
-        localArea: form.localArea || undefined,
+        deliveryMethod: form.deliveryMethod || undefined,
+        localArea: form.deliveryMethod === "MOTOBOY" ? form.localArea || undefined : undefined,
         notes: form.notes || undefined,
         website: form.website || undefined,
         items: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
@@ -137,9 +165,6 @@ export function CheckoutScreen() {
             <Field id="cpf" label="CPF" hint="O Mercado Pago pede o CPF para emitir o pagamento." error={fieldError("cpf")}>
               <Input id="cpf" inputMode="numeric" placeholder="000.000.000-00" required value={form.cpf} onChange={(e) => set("cpf", formatCpf(e.target.value))} className="h-11" />
             </Field>
-            <Field id="localArea" label="Bairro e cidade (opcional)" hint="Ajuda a combinar a entrega." error={fieldError("localArea")}>
-              <Input id="localArea" autoComplete="address-level2" value={form.localArea} onChange={(e) => set("localArea", e.target.value)} className="h-11" />
-            </Field>
             <Field id="notes" label="Observações (opcional)" error={fieldError("notes")}>
               <Textarea id="notes" rows={3} maxLength={500} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
             </Field>
@@ -150,11 +175,84 @@ export function CheckoutScreen() {
             </div>
           </fieldset>
 
-          <div className="rounded-[var(--radius)] border bg-muted/50 p-4 text-sm text-muted-foreground">
-            {settings.nationwideShippingEnabled
-              ? "O frete é calculado na próxima etapa."
-              : "Depois do pagamento, você combina a entrega com a gente pelo WhatsApp: retirada, entrega em mãos ou motoboy."}
-          </div>
+          <fieldset className="space-y-4 rounded-[var(--radius)] border bg-card p-5 sm:p-6" disabled={pending}>
+            <legend className="px-1 font-heading text-2xl">Como você quer receber?</legend>
+            <div role="radiogroup" aria-label="Forma de entrega" className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  { value: "RETIRADA", icon: Store, price: "Grátis", text: "Você retira com a gente no dia e horário escolhidos." },
+                  { value: "MOTOBOY", icon: Bike, price: formatBRL(settings.motoboyFeeCents), text: "Levamos até você. A taxa é paga junto com o pedido." },
+                ] as const
+              ).map((o) => {
+                const selected = form.deliveryMethod === o.value;
+                const Icon = o.icon;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => set("deliveryMethod", o.value)}
+                    className={`flex gap-3 rounded-[calc(var(--radius)*0.8)] border-2 p-4 text-left transition ${selected ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}
+                  >
+                    <Icon className={`mt-0.5 size-5 shrink-0 ${selected ? "text-primary" : "text-muted-foreground"}`} aria-hidden />
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-baseline gap-x-2 font-semibold">
+                        {DELIVERY_LABEL[o.value]} <span className="text-sm font-bold text-primary">{o.price}</span>
+                      </span>
+                      <span className="block text-sm text-muted-foreground">{o.text}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {fieldError("deliveryMethod") ? <p className="text-sm text-destructive" role="alert">{fieldError("deliveryMethod")}</p> : null}
+
+            {form.deliveryMethod ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field id="scheduleDate" label={form.deliveryMethod === "MOTOBOY" ? "Dia da entrega" : "Dia da retirada"} error={fieldError("scheduleDate")}>
+                    <Input
+                      id="scheduleDate"
+                      type="date"
+                      required
+                      min={today}
+                      max={addDays(today, MAX_ADVANCE_DAYS)}
+                      value={form.scheduleDate}
+                      onChange={(e) => set("scheduleDate", e.target.value)}
+                      className="h-11"
+                    />
+                  </Field>
+                  <Field id="scheduleTime" label="Horário" error={fieldError("scheduleTime")}>
+                    <select
+                      id="scheduleTime"
+                      required
+                      disabled={!form.scheduleDate || slots.length === 0}
+                      value={form.scheduleTime}
+                      onChange={(e) => set("scheduleTime", e.target.value)}
+                      className="h-11 w-full rounded-md border bg-background px-3 text-sm disabled:opacity-60"
+                    >
+                      <option value="">{!form.scheduleDate ? "Escolha o dia primeiro" : slots.length === 0 ? "Sem horários neste dia" : "Escolha o horário"}</option>
+                      {slots.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                {form.deliveryMethod === "MOTOBOY" ? (
+                  <Field id="localArea" label="Endereço para entrega" hint="Rua, número, bairro e cidade (e um ponto de referência, se ajudar)." error={fieldError("localArea")}>
+                    <Input id="localArea" autoComplete="street-address" required maxLength={200} value={form.localArea} onChange={(e) => set("localArea", e.target.value)} className="h-11" />
+                  </Field>
+                ) : null}
+                <p className="flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
+                  <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  Depois do pagamento, um botão manda o agendamento direto para o nosso WhatsApp para a gente confirmar.
+                </p>
+              </>
+            ) : null}
+          </fieldset>
 
           {error && !error.field ? (
             <p role="alert" className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
@@ -221,15 +319,14 @@ export function CheckoutScreen() {
                   <span>Subtotal</span>
                   <span className="tabular-nums">{formatBRL(quote.subtotalCents)}</span>
                 </div>
-                {!settings.nationwideShippingEnabled ? (
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Entrega</span>
-                    <span>combinada no WhatsApp</span>
-                  </div>
-                ) : null}
+                <div className="flex justify-between text-muted-foreground">
+                  <span>{form.deliveryMethod ? DELIVERY_LABEL[form.deliveryMethod] : "Entrega"}</span>
+                  <span className="tabular-nums">{!form.deliveryMethod ? "escolha ao lado" : feeCents > 0 ? formatBRL(feeCents) : "grátis"}</span>
+                </div>
+                {chosen ? <p className="text-right text-xs text-muted-foreground">{formatSchedule(chosen)}</p> : null}
                 <div className="flex items-baseline justify-between pt-2 text-base">
                   <span className="font-semibold">Total</span>
-                  <span className="text-xl font-bold tabular-nums">{formatBRL(quote.subtotalCents)}</span>
+                  <span className="text-xl font-bold tabular-nums">{formatBRL(quote.subtotalCents + feeCents)}</span>
                 </div>
               </div>
             </>

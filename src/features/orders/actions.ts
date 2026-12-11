@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 
+import { DELIVERY_METHODS, parseSchedule, scheduleProblem } from "./delivery";
 import { isMercadoPagoConfigured } from "@/features/payments/mercadopago";
 import { getPublicStoreSettings } from "@/features/store/settings";
 import { db } from "@/lib/db";
@@ -61,9 +62,22 @@ const checkoutSchema = z.object({
     .trim()
     .refine(isValidCpf, "CPF inválido. Confira os números.")
     .transform(onlyDigits),
-  localArea: z.string().trim().max(120).optional(),
+  deliveryMethod: z.enum(DELIVERY_METHODS, { message: "Escolha como quer receber: retirada ou motoboy." }),
+  scheduleDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Escolha a data."),
+  scheduleTime: z.string().trim().regex(/^\d{2}:\d{2}$/, "Escolha o horário."),
+  localArea: z.string().trim().max(200).optional(),
   notes: z.string().trim().max(500).optional(),
   website: z.string().max(0).optional(), // campo-isca: robôs preenchem, pessoas não veem
+}).superRefine((data, ctx) => {
+  const when = parseSchedule(data.scheduleDate, data.scheduleTime);
+  if (!when) ctx.addIssue({ code: "custom", path: ["scheduleTime"], message: "Escolha um horário da lista." });
+  else {
+    const problem = scheduleProblem(when);
+    if (problem) ctx.addIssue({ code: "custom", path: ["scheduleDate"], message: problem });
+  }
+  if (data.deliveryMethod === "MOTOBOY" && (data.localArea ?? "").length < 8) {
+    ctx.addIssue({ code: "custom", path: ["localArea"], message: "Informe o endereço para o motoboy: rua, número, bairro e cidade." });
+  }
 });
 
 export type CreateOrderResult = { ok: true; token: string; number: number } | { ok: false; error: string; field?: string };
@@ -81,9 +95,9 @@ export async function createOrderAction(input: unknown): Promise<CreateOrderResu
     const ip = await clientIp();
     if ((await recentOrdersFromIp(ip)) >= 10) throw new UserFacingError("Muitos pedidos em pouco tempo. Espere alguns minutos ou fale com a gente pelo WhatsApp.");
 
-    const { website, ...data } = parsed.data;
+    const { website, scheduleDate, scheduleTime, ...data } = parsed.data;
     if (website) throw new UserFacingError("Não conseguimos criar o pedido. Tente de novo.");
-    const order = await createOrder({ ...data, ip });
+    const order = await createOrder({ ...data, scheduledAt: parseSchedule(scheduleDate, scheduleTime)!, ip });
     return { ok: true, ...order };
   } catch (error) {
     return { ok: false, error: publicErrorMessage(error, "Não conseguimos criar o pedido. Tente de novo.") };

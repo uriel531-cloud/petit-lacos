@@ -134,7 +134,7 @@ export function BuyBox({ product, showTitle = true }: { product: ProductDetail; 
         <p className="rounded-[var(--radius)] bg-muted p-4 text-sm text-muted-foreground">
           {settings.nationwideShippingEnabled
             ? "Enviamos para todo o Brasil. O frete é calculado na finalização."
-            : "Depois do pagamento, você combina a entrega direto com a gente pelo WhatsApp."}
+            : `Retirada grátis ou entrega com motoboy (${formatBRL(settings.motoboyFeeCents)}). Você escolhe o dia e o horário ao finalizar a compra.`}
         </p>
       </div>
 

@@ -35,7 +35,7 @@ export function CartDrawer() {
           <SheetDescription>
             {settings.nationwideShippingEnabled
               ? "Frete calculado na finalização."
-              : "Depois do pagamento, a entrega é combinada com a gente pelo WhatsApp."}
+              : `Retirada grátis ou entrega com motoboy (${formatBRL(settings.motoboyFeeCents)}). Você escolhe o dia e o horário ao finalizar.`}
           </SheetDescription>
         </SheetHeader>
 

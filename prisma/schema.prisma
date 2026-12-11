@@ -617,6 +617,8 @@ model StoreSettings {
   /// Cidades/bairros atendidos na venda local (só para aviso no checkout)
   servedAreas                String[]        @default([])
   localDeliveryInfo          String?
+  /// Taxa da entrega por motoboy (venda local), em centavos. Retirada é grátis.
+  motoboyFeeCents            Int             @default(1500)
   /// Ex.: { "seg-sex": "09:00-18:00", "sab": "09:00-13:00" }
   businessHours              Json?
   pixDiscountPercent         Int             @default(5)

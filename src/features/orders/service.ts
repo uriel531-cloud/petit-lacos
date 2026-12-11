@@ -19,6 +19,8 @@ import {
 import { db } from "@/lib/db";
 import { UserFacingError } from "@/lib/errors";
 
+import { deliveryFeeCents, type DeliveryMethod } from "./delivery";
+
 /** Quanto tempo o estoque fica reservado esperando o pagamento. */
 export const RESERVATION_MINUTES = 60;
 /** O Pix vale 30 minutos; o boleto vence em 3 dias. */
@@ -93,6 +95,10 @@ export type NewOrderInput = {
   email: string;
   whatsapp: string;
   cpf: string;
+  deliveryMethod: DeliveryMethod;
+  /** Data e hora que a cliente quer retirar/receber (a confirmar pelo WhatsApp) */
+  scheduledAt: Date;
+  /** Endereço (motoboy) ou bairro/cidade */
   localArea?: string;
   notes?: string;
   ip: string;
@@ -108,7 +114,10 @@ export async function createOrder(input: NewOrderInput): Promise<{ token: string
   if (lines.length === 0 || subtotalCents <= 0) throw new UserFacingError("Sua sacola está vazia.");
   if (!Number.isFinite(subtotalCents) || subtotalCents > 1_000_000_00) throw new UserFacingError("Valor do pedido inválido.");
 
-  const totalCents = subtotalCents; // venda local: sem frete; sem desconto no Pix
+  // Venda local: retirada grátis ou motoboy com a taxa das configurações da loja (nunca vinda do navegador)
+  const store = await db.storeSettings.findUnique({ where: { id: "default" }, select: { motoboyFeeCents: true } });
+  const shippingCents = deliveryFeeCents(input.deliveryMethod, store?.motoboyFeeCents ?? 1500);
+  const totalCents = subtotalCents + shippingCents; // sem desconto no Pix
   const token = randomBytes(24).toString("base64url");
   const expiresAt = new Date(Date.now() + RESERVATION_MINUTES * 60_000);
 
@@ -130,7 +139,16 @@ export async function createOrder(input: NewOrderInput): Promise<{ token: string
         localArea: input.localArea || null,
         notes: input.notes || null,
         subtotalCents,
+        shippingCents,
         totalCents,
+        localDelivery: {
+          create: {
+            method: input.deliveryMethod,
+            scheduledAt: input.scheduledAt,
+            location: input.deliveryMethod === "MOTOBOY" ? input.localArea || null : null,
+            notes: "Data e hora pedidas pela cliente no site (a confirmar pelo WhatsApp)",
+          },
+        },
         items: {
           create: lines.map((l) => ({
             productId: l.productId,
@@ -198,13 +216,19 @@ export async function payOrder(token: string, payment: BrickPayment, maxInstallm
     notification_url: notificationUrl(),
     metadata: { pedido: order.number },
     additional_info: {
-      items: order.items.map((i) => ({
-        id: i.sku ?? i.id,
-        title: i.productName + (i.variantName ? ` (${i.variantName})` : ""),
-        quantity: i.quantity,
-        unit_price: i.unitPriceCents / 100,
-        category_id: "fashion",
-      })),
+      items: [
+        ...order.items.map((i) => ({
+          id: i.sku ?? i.id,
+          title: i.productName + (i.variantName ? ` (${i.variantName})` : ""),
+          quantity: i.quantity,
+          unit_price: i.unitPriceCents / 100,
+          category_id: "fashion",
+        })),
+        // Taxa do motoboy como item: a soma dos itens fica igual ao valor cobrado
+        ...(order.shippingCents > 0
+          ? [{ id: "entrega-motoboy", title: "Entrega com motoboy", quantity: 1, unit_price: order.shippingCents / 100, category_id: "services" }]
+          : []),
+      ],
       payer: { first_name: order.customerName.split(" ")[0], phone: { area_code: order.customerWhatsapp.slice(2, 4), number: order.customerWhatsapp.slice(4) } },
     },
   };

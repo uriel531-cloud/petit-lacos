@@ -255,7 +255,7 @@ async function main() {
       whatsappRouting: "PRINCIPAL",
       whatsappTemplates: defaultWhatsappTemplates,
       localDeliveryInfo:
-        "Depois do pagamento, você combina a entrega direto com a gente pelo WhatsApp: retirada, entrega em mãos ou motoboy.",
+        "Retirada grátis ou entrega com motoboy (R$ 15,00). Você escolhe o dia e o horário ao finalizar a compra e confirma com a gente pelo WhatsApp.",
       pixDiscountPercent: 0, // sem desconto no Pix
       whatsappMain: "5535997813556", // (35) 99781-3556
       maxInstallmentsNoInterest: 3,

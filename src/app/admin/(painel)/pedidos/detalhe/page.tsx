@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, CalendarClock, ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { OrderActions } from "@/components/admin/orders/order-actions";
 import { WhatsAppIcon } from "@/components/store/layout/whatsapp-button";
 import { requireAdminPage } from "@/features/auth/session";
+import { deliveryLabel, formatSchedule } from "@/features/orders/delivery";
 import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from "@/features/orders/labels";
 import { refreshOrderPayments, releaseExpiredOrders } from "@/features/orders/service";
 import { getPublicStoreSettings } from "@/features/store/settings";
@@ -24,6 +25,7 @@ async function loadOrder(id: string) {
     where: { id },
     include: {
       items: true,
+      localDelivery: true,
       payments: { orderBy: { createdAt: "desc" } },
       statusHistory: { orderBy: { createdAt: "desc" }, include: { changedBy: { select: { name: true } } } },
     },
@@ -51,6 +53,7 @@ async function OrderDetail({ searchParams }: { searchParams: PageProps<"/admin/p
     settings.whatsappTemplates.vendedorParaCliente ?? "Olá, {nome}! Aqui é da Petit Laços sobre o seu pedido #{pedido}. Vamos combinar a entrega?",
     { nome: firstName, pedido: order.number },
   );
+  const delivery = order.localDelivery;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6 lg:p-10">
@@ -74,6 +77,22 @@ async function OrderDetail({ searchParams }: { searchParams: PageProps<"/admin/p
             </div>
           </section>
 
+          {delivery ? (
+            <section className="flex items-start gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-5">
+              <CalendarClock className="mt-1 size-6 shrink-0 text-primary" aria-hidden />
+              <div className="text-sm">
+                <h2 className="font-heading text-2xl">{deliveryLabel(delivery.method)}</h2>
+                {delivery.scheduledAt ? (
+                  <p className="mt-1 text-base font-semibold">
+                    {formatSchedule(delivery.scheduledAt)} <span className="text-sm font-normal text-muted-foreground">· pedido pela cliente, confirme no WhatsApp</span>
+                  </p>
+                ) : null}
+                {delivery.method === "MOTOBOY" && delivery.location ? <p className="mt-1">Endereço: {delivery.location}</p> : null}
+                {order.shippingCents > 0 ? <p className="mt-1 text-muted-foreground">Taxa de entrega paga: {formatBRL(order.shippingCents)}</p> : null}
+              </div>
+            </section>
+          ) : null}
+
           <section className="rounded-2xl border bg-card p-5">
             <h2 className="font-heading text-2xl">Itens</h2>
             <ul className="mt-2 divide-y">
@@ -95,6 +114,12 @@ async function OrderDetail({ searchParams }: { searchParams: PageProps<"/admin/p
                 </li>
               ))}
             </ul>
+            {order.shippingCents > 0 ? (
+              <div className="flex justify-between border-t pt-3 text-sm text-muted-foreground">
+                <span>{deliveryLabel(delivery?.method)}</span>
+                <span className="tabular-nums">{formatBRL(order.shippingCents)}</span>
+              </div>
+            ) : null}
             <div className="flex justify-between border-t pt-3 text-lg font-bold">
               <span>Total</span>
               <span className="tabular-nums">{formatBRL(order.totalCents)}</span>
@@ -161,7 +186,7 @@ async function OrderDetail({ searchParams }: { searchParams: PageProps<"/admin/p
             ) : null}
             {order.localArea ? (
               <div>
-                <dt className="text-muted-foreground">Bairro/cidade</dt>
+                <dt className="text-muted-foreground">{delivery?.method === "MOTOBOY" ? "Endereço" : "Bairro/cidade"}</dt>
                 <dd>{order.localArea}</dd>
               </div>
             ) : null}
