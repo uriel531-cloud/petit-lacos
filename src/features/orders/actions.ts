@@ -17,6 +17,7 @@ import {
   recentOrdersFromIp,
   refreshOrderPayments,
   releaseExpiredOrders,
+  switchPaymentMethod,
   type BrickPayment,
   type PaymentResult,
   type QuotedLine,
@@ -240,5 +241,17 @@ export async function checkOrderAction(token: unknown): Promise<{ ok: true; stat
     return { ok: true, status: fresh.status };
   } catch {
     return { ok: false };
+  }
+}
+
+/** A cliente gerou Pix/boleto mas quer pagar com cartão: cancela o pendente e volta para a escolha. */
+export async function switchPaymentMethodAction(token: unknown): Promise<{ ok: true; status: string } | { ok: false; error: string }> {
+  try {
+    const orderToken = tokenSchema.parse(token);
+    const r = await switchPaymentMethod(orderToken);
+    return { ok: true, status: r.orderStatus };
+  } catch (error) {
+    if (error instanceof z.ZodError) return { ok: false, error: "Pedido inválido." };
+    return { ok: false, error: publicErrorMessage(error, "Não conseguimos trocar a forma de pagamento. Tente de novo.") };
   }
 }

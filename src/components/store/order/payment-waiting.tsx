@@ -1,10 +1,10 @@
 "use client";
 
-import { Check, Copy, Loader2, RefreshCw } from "lucide-react";
+import { Check, Copy, CreditCard, Loader2, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
-import { checkOrderAction } from "@/features/orders/actions";
+import { checkOrderAction, switchPaymentMethodAction } from "@/features/orders/actions";
 
 /** Confere de tempos em tempos se o pagamento caiu (o aviso do Mercado Pago também atualiza o pedido). */
 function useOrderPolling(token: string, intervalMs: number, untilIso: string | null) {
@@ -59,6 +59,37 @@ export function CheckPaymentButton({ token, label = "Já paguei — conferir" }:
   );
 }
 
+/** Troca o Pix/boleto gerado por outra forma de pagamento (cancela o pendente no Mercado Pago). */
+export function SwitchPaymentButton({ token, label = "Prefiro pagar com cartão" }: { token: string; label?: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        className="inline-flex w-full items-center justify-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline disabled:opacity-60"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            setError(null);
+            const r = await switchPaymentMethodAction(token);
+            if (r.ok) router.refresh();
+            else setError(r.error);
+          })
+        }
+      >
+        {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <CreditCard className="size-4" aria-hidden />} {label}
+      </button>
+      {error ? (
+        <p role="alert" className="text-center text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function PixBox({ token, qrCode, qrCodeBase64, expiresAt }: { token: string; qrCode: string; qrCodeBase64: string | null; expiresAt: string | null }) {
   const [copied, setCopied] = useState(false);
   useOrderPolling(token, 5000, expiresAt);
@@ -97,6 +128,7 @@ export function PixBox({ token, qrCode, qrCodeBase64, expiresAt }: { token: stri
         <Loader2 className="size-4 animate-spin" aria-hidden /> Aguardando o pagamento — esta página atualiza sozinha.
       </p>
       <CheckPaymentButton token={token} />
+      <SwitchPaymentButton token={token} />
     </div>
   );
 }

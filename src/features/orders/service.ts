@@ -8,6 +8,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
 import { CATALOG_TAG } from "@/features/catalog/queries";
 import {
+  cancelMpOrder,
   chargeFromOrder,
   createMpOrder,
   getMpOrder,
@@ -348,6 +349,31 @@ function clientStatus(status: PaymentStatus): "approved" | "rejected" | "pending
   if (status === "APROVADO") return "approved";
   if (status === "RECUSADO" || status === "CANCELADO" || status === "EXPIRADO") return "rejected";
   return "pending";
+}
+
+/**
+ * A cliente gerou Pix ou boleto e quer pagar de outro jeito (ex.: cartão).
+ * Cancela no Mercado Pago o Pix/boleto pendente, para não haver pagamento em dobro,
+ * e devolve o pedido à tela de escolha do meio de pagamento.
+ * Se o Pix já tinha sido pago, o pedido simplesmente fica como pago.
+ */
+export async function switchPaymentMethod(token: string): Promise<{ orderStatus: OrderStatus }> {
+  const order = await getPayableOrder(token);
+  const pending = await db.payment.findMany({
+    where: { orderId: order.id, status: "PENDENTE", method: { in: ["PIX", "BOLETO"] }, externalId: { startsWith: "ORD" } },
+    select: { externalId: true },
+  });
+  let orderStatus: OrderStatus = order.status;
+  for (const p of pending) {
+    try {
+      const charge = chargeFromOrder(await cancelMpOrder(p.externalId!, `cancelar-${p.externalId}`));
+      if (charge) orderStatus = (await applyMpCharge(charge))?.orderStatus ?? orderStatus;
+    } catch (error) {
+      console.error("[mercadopago] falha ao cancelar Pix/boleto pendente", describeMpError(error));
+      throw new UserFacingError("Não conseguimos trocar a forma de pagamento agora. Tente de novo em instantes.");
+    }
+  }
+  return { orderStatus };
 }
 
 async function getPayableOrder(token: string) {

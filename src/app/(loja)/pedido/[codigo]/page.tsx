@@ -7,7 +7,7 @@ import { Suspense } from "react";
 
 import { WhatsAppIcon } from "@/components/store/layout/whatsapp-button";
 import { PaymentBrick } from "@/components/store/order/payment-brick";
-import { CheckPaymentButton, PixBox, WaitingPoll } from "@/components/store/order/payment-waiting";
+import { CheckPaymentButton, PixBox, SwitchPaymentButton, WaitingPoll } from "@/components/store/order/payment-waiting";
 import { SmartImage } from "@/components/store/smart-image";
 import { deliveryLabel, formatSchedule, scheduleMessage } from "@/features/orders/delivery";
 import { ORDER_STATUS, PAID_STATUSES, PAYMENT_METHOD } from "@/features/orders/labels";
@@ -139,6 +139,7 @@ async function OrderPage({ params }: { params: PageProps<"/pedido/[codigo]">["pa
                 <ExternalLink className="size-4" aria-hidden /> Abrir o boleto
               </a>
               <CheckPaymentButton token={codigo} />
+              <SwitchPaymentButton token={codigo} />
             </div>
           ) : inAnalysis ? (
             <div className="space-y-4 rounded-[var(--radius)] border bg-card p-6 text-center">
@@ -163,8 +164,19 @@ async function OrderPage({ params }: { params: PageProps<"/pedido/[codigo]">["pa
                 </p>
               </div>
               {lastRejected ? (
-                <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                  {lastRejected.status === "RECUSADO" ? rejectionMessage(lastRejected.statusDetail) : "O pagamento anterior expirou. Escolha uma forma de pagamento abaixo."}
+                <p
+                  role={lastRejected.status === "CANCELADO" ? "status" : "alert"}
+                  className={
+                    lastRejected.status === "CANCELADO"
+                      ? "rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground"
+                      : "rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                  }
+                >
+                  {lastRejected.status === "RECUSADO"
+                    ? rejectionMessage(lastRejected.statusDetail)
+                    : lastRejected.status === "CANCELADO"
+                      ? "Pronto! Escolha abaixo como prefere pagar."
+                      : "O pagamento anterior expirou. Escolha uma forma de pagamento abaixo."}
                 </p>
               ) : null}
               <PaymentBrick

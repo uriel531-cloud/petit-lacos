@@ -180,6 +180,18 @@ export async function getMpOrder(id: string): Promise<MpOrder> {
   throw new MpApiError(apiErrorMessage(body, status), status, body);
 }
 
+/**
+ * Cancela uma order que ainda espera a cliente (Pix ou boleto gerado e não pago).
+ * Se ela não puder mais ser cancelada (já paga, já cancelada), devolve o estado atual dela.
+ */
+export async function cancelMpOrder(id: string, idempotencyKey: string): Promise<MpOrder> {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new MpApiError("id de order inválido", 400, null);
+  const { status, body } = await mpRequest(`/v1/orders/${id}/cancel`, { method: "POST", idempotencyKey });
+  if (status >= 200 && status < 300) return body as MpOrder;
+  if (status === 409) return getMpOrder(id);
+  throw new MpApiError(apiErrorMessage(body, status), status, body);
+}
+
 // ── Order do Mercado Pago → pagamento do nosso banco ───────────────────────
 
 /** O pagamento já traduzido para o formato do site. */
