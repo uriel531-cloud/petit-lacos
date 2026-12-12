@@ -28,7 +28,7 @@ Na primeira vez, copie `.env.example` para `.env` e preencha `DATABASE_URL` com 
   - Versões, importar/exportar e voltar ao padrão.
   - Tudo vai para um **rascunho** salvo sozinho; a loja só muda ao clicar em **Publicar**.
 
-> Imagens enviadas pelo editor ficam em `public/uploads/` e funcionam só rodando no computador. Na hospedagem, elas passam a ir para o Cloudinary (Fase 2).
+> Imagens enviadas pelo editor ficam em `public/uploads/` e funcionam só rodando no computador. Na hospedagem, elas vão para o Cloudinary (variáveis `CLOUDINARY_*`).
 
 ## Comandos úteis
 

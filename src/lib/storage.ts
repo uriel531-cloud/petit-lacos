@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cloudinaryConfig, cloudinaryPublicId, deleteFromCloudinary, uploadToCloudinary } from "@/lib/cloudinary";
 import { UserFacingError } from "@/lib/errors";
 
 import { randomBytes } from "node:crypto";
@@ -9,12 +10,16 @@ import path from "node:path";
 /**
  * Guarda uma imagem já processada (WebP) e devolve o endereço público.
  *
- * - Na hospedagem (Vercel): usa o Vercel Blob quando BLOB_READ_WRITE_TOKEN existe.
- *   A Vercel cria essa variável sozinha ao conectar um Blob Store ao projeto.
+ * - Cloudinary: quando as três variáveis CLOUDINARY_* existem (tem prioridade).
+ * - Vercel Blob: quando BLOB_READ_WRITE_TOKEN existe.
  * - No computador: salva em /public/uploads/<pasta>.
  */
 export async function storeImage(folder: string, data: Buffer): Promise<string> {
-  const name = `${Date.now()}-${randomBytes(4).toString("hex")}.webp`;
+  const id = `${Date.now()}-${randomBytes(4).toString("hex")}`;
+  const name = `${id}.webp`;
+
+  const cloudinary = cloudinaryConfig();
+  if (cloudinary) return uploadToCloudinary(cloudinary, `petit-lacos/${folder}/${id}`, data);
 
   if (process.env.BLOB_READ_WRITE_TOKEN) {
     const { put } = await import("@vercel/blob");
@@ -37,8 +42,19 @@ export async function storeImage(folder: string, data: Buffer): Promise<string> 
   return `/uploads/${folder}/${name}`;
 }
 
-/** Apaga uma imagem enviada (só as do Blob; falhas são ignoradas). */
+/** Apaga uma imagem enviada (Cloudinary ou Blob; falhas são ignoradas). */
 export async function deleteStoredImage(url: string): Promise<void> {
+  const cloudinary = cloudinaryConfig();
+  const publicId = cloudinary && cloudinaryPublicId(url, cloudinary.cloudName);
+  if (cloudinary && publicId) {
+    try {
+      await deleteFromCloudinary(cloudinary, publicId);
+    } catch (error) {
+      console.error("[storage] falha ao apagar imagem", error);
+    }
+    return;
+  }
+
   if (!process.env.BLOB_READ_WRITE_TOKEN || !url.includes(".blob.vercel-storage.com/")) return;
   try {
     const { del } = await import("@vercel/blob");

@@ -31,7 +31,11 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
-  ...(buildCpus ? { experimental: { cpus: buildCpus, staticGenerationMaxConcurrency: 2 } } : {}),
+  experimental: {
+    // O padrão é 1 MB e recusava fotos maiores. A Vercel aceita no máximo 4,5 MB por envio.
+    serverActions: { bodySizeLimit: "4mb" },
+    ...(buildCpus ? { cpus: buildCpus, staticGenerationMaxConcurrency: 2 } : {}),
+  },
   turbopack: {
     rules: {
       "*.css": {

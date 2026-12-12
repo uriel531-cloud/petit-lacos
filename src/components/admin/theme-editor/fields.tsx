@@ -14,6 +14,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { uploadThemeImage } from "@/features/theme/actions";
+import { shrinkImage } from "@/lib/shrink-image";
 
 export function Group({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
@@ -214,14 +215,19 @@ export function ImageField({ label, value, onChange, hint, suggestions = [] }: {
 
   async function upload(file: File) {
     setUploading(true);
-    const fd = new FormData();
-    fd.set("arquivo", file);
-    const res = await uploadThemeImage(fd);
-    setUploading(false);
-    if (res.ok) {
-      onChange(res.url);
-      toast.success("Imagem enviada");
-    } else toast.error(res.error);
+    try {
+      const fd = new FormData();
+      fd.set("arquivo", await shrinkImage(file, 2400), "imagem");
+      const res = await uploadThemeImage(fd);
+      if (res.ok) {
+        onChange(res.url);
+        toast.success("Imagem enviada");
+      } else toast.error(res.error);
+    } catch {
+      toast.error("Não foi possível enviar. Tente uma imagem menor.");
+    } finally {
+      setUploading(false);
+    }
   }
 
   return (

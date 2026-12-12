@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteProduct, saveProduct, uploadProductImage, type ProductInput } from "@/features/products/actions";
 import { slugify } from "@/features/products/slug";
 import { parseBRLToCents } from "@/lib/money";
+import { shrinkImage } from "@/lib/shrink-image";
 
 export type ProductFormData = {
   id?: string;
@@ -46,24 +47,6 @@ const STATUS_OPTIONS: { value: ProductFormData["status"]; label: string; hint: s
 const selectClass =
   "h-10 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
 
-/** Reduz a foto no navegador (até 1600 px, WebP) para o envio ser rápido e caber no limite. */
-async function shrinkImage(file: File): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.86));
-    if (blob && blob.size > 0) return blob;
-  } catch {
-    // formato que o navegador não abre (ex.: HEIC fora do iPhone): envia o original
-  }
-  return file;
-}
-
 export function ProductForm({
   initial,
   categories,
@@ -95,7 +78,7 @@ export function ProductForm({
     setUploading((n) => n + list.length);
     for (const file of list) {
       try {
-        const small = await shrinkImage(file);
+        const small = await shrinkImage(file, 1600);
         const fd = new FormData();
         fd.append("arquivo", small, file.name.replace(/\.[^.]+$/, "") + (small.type === "image/webp" ? ".webp" : ""));
         const res = await uploadProductImage(fd);

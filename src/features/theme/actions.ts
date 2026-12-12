@@ -175,15 +175,11 @@ const MAX_BYTES = 8 * 1024 * 1024;
 
 /**
  * Envio de imagem para o tema (hero, banners, bento…). Converte para WebP e
- * limita o tamanho. Guarda no Vercel Blob (hospedagem) ou em /public/uploads (computador).
+ * limita o tamanho. O destino (Cloudinary, Blob ou computador) é escolhido em storeImage.
  */
 export async function uploadThemeImage(formData: FormData): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   try {
     const user = await requirePermission("EDITAR_TEMA");
-    // Na Vercel os arquivos do site são somente leitura: o envio vai para o Cloudinary (Fase 2)
-    if (process.env.VERCEL) {
-      return { ok: false, error: "No site publicado o envio de imagens chega com o Cloudinary (Fase 2). Por enquanto, escolha uma imagem da galeria ou cole um link." };
-    }
     const file = formData.get("arquivo");
     if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Escolha uma imagem." };
     if (!ALLOWED_TYPES.includes(file.type)) return { ok: false, error: "Use JPG, PNG, WebP ou AVIF." };
