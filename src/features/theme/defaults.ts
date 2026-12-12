@@ -216,8 +216,8 @@ const DEFAULT_SECTIONS: HomeSection[] = [
     spacing: "padrao",
     animation: "herdar",
     title: "Siga no Instagram",
-    handle: "@petitlacos",
-    url: "https://instagram.com/",
+    handle: "@_use.petit",
+    url: "https://www.instagram.com/_use.petit/",
     images: ["/fotos/bebe-estrela-dourada.webp", "/fotos/menina-laco-vermelho.webp", "/fotos/bebe-brilho-de-natal.webp", "/fotos/menina-laco-off-white.webp"],
   },
   {
@@ -311,7 +311,7 @@ export const DEFAULT_THEME: Theme = {
     showSocial: true,
     showPayments: true,
     showNewsletter: false,
-    instagram: "https://instagram.com/",
+    instagram: "https://www.instagram.com/_use.petit/",
   },
   productCard: {
     style: "classico",

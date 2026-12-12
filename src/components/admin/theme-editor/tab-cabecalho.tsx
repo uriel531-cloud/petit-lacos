@@ -117,7 +117,7 @@ export function TabCabecalho() {
             <Plus className="size-4" /> Adicionar coluna
           </button>
         ) : null}
-        <TextField label="Instagram (endereço)" value={f.instagram} onChange={(v) => update((d) => void (d.footer.instagram = v))} placeholder="https://instagram.com/petitlacos" />
+        <TextField label="Instagram (endereço)" value={f.instagram} onChange={(v) => update((d) => void (d.footer.instagram = v))} placeholder="https://www.instagram.com/_use.petit/" />
         <SwitchField label="Mostrar redes sociais" checked={f.showSocial} onChange={(v) => update((d) => void (d.footer.showSocial = v))} />
         <SwitchField label="Mostrar formas de pagamento" checked={f.showPayments} onChange={(v) => update((d) => void (d.footer.showPayments = v))} />
         <SwitchField label="Mostrar newsletter" checked={f.showNewsletter} onChange={(v) => update((d) => void (d.footer.showNewsletter = v))} hint="O envio de e-mails chega na Fase 8." />

@@ -296,6 +296,7 @@ async function main() {
   // Depois do catálogo: num banco vazio estas atualizações não têm o que fazer.
   await runOnce("2026-12-11-fotos-natal-sem-desconto-pix", atualizacaoFotosNatal2026);
   await runOnce("2026-12-11-nova-senha-dona", novaSenhaDona);
+  await runOnce("2026-12-11-instagram-use-petit", instagramDaLoja);
 }
 
 /** Aplica UMA vez a senha de SEED_OWNER_PASSWORD na conta da dona (e encerra as sessões abertas). */
@@ -368,6 +369,10 @@ const TROCAS_TEMA: Record<string, string> = {
   "/demo/parzinho-tweed.webp": "/produtos/parzinho-tweed.webp",
   "/demo/parzinho-candy.webp": "/produtos/parzinho-candy.webp",
   "/demo/laco-de-linho.webp": "/produtos/laco-de-linho.webp",
+  // Instagram da loja no lugar dos endereços provisórios
+  "https://instagram.com/": "https://www.instagram.com/_use.petit/",
+  "https://instagram.com/petitlacos": "https://www.instagram.com/_use.petit/",
+  "@petitlacos": "@_use.petit",
 };
 
 function trocarNoTema(value: unknown): unknown {
@@ -375,6 +380,18 @@ function trocarNoTema(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(trocarNoTema);
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, trocarNoTema(v)]));
   return value;
+}
+
+/** Troca os endereços provisórios do Instagram pelo perfil da loja (rascunho e tema publicado). */
+async function instagramDaLoja() {
+  const t = await db.themeSettings.findUnique({ where: { id: "default" } });
+  if (!t) return;
+  await db.themeSettings.update({
+    where: { id: "default" },
+    data: { draft: trocarNoTema(t.draft) as Prisma.InputJsonValue, published: trocarNoTema(t.published) as Prisma.InputJsonValue },
+  });
+  await db.storeSettings.updateMany({ where: { id: "default", instagramUrl: null }, data: { instagramUrl: "https://www.instagram.com/_use.petit/" } });
+  console.log("  ✓ Instagram da loja: @_use.petit");
 }
 
 async function atualizacaoFotosNatal2026() {
