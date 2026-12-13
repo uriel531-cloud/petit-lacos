@@ -7,6 +7,8 @@ import { revalidateTag } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
 import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
 import { CATALOG_TAG } from "@/features/catalog/queries";
+import { spreadDiscount } from "@/features/coupons/rules";
+import { claimCoupon } from "@/features/coupons/service";
 import {
   cancelMpOrder,
   chargeFromOrder,
@@ -104,6 +106,7 @@ export type NewOrderInput = {
   /** Endereço (motoboy) ou bairro/cidade */
   localArea?: string;
   notes?: string;
+  couponCode?: string;
   ip: string;
 };
 
@@ -120,11 +123,14 @@ export async function createOrder(input: NewOrderInput): Promise<{ token: string
   // Venda local: retirada grátis ou motoboy com a taxa das configurações da loja (nunca vinda do navegador)
   const store = await db.storeSettings.findUnique({ where: { id: "default" }, select: { motoboyFeeCents: true } });
   const shippingCents = deliveryFeeCents(input.deliveryMethod, store?.motoboyFeeCents ?? 1500);
-  const totalCents = subtotalCents + shippingCents; // sem desconto no Pix
   const token = randomBytes(24).toString("base64url");
   const expiresAt = new Date(Date.now() + RESERVATION_MINUTES * 60_000);
 
   const order = await db.$transaction(async (tx) => {
+    const coupon = input.couponCode
+      ? await claimCoupon(tx, { code: input.couponCode, subtotalCents, email: input.email, cpf: input.cpf })
+      : null;
+    const discountCents = coupon?.discountCents ?? 0;
     // Baixa o estoque só se ainda houver quantidade suficiente (evita vender o mesmo laço duas vezes)
     for (const l of lines) {
       const r = await tx.productVariant.updateMany({ where: { id: l.variantId, stock: { gte: l.quantity } }, data: { stock: { decrement: l.quantity } } });
@@ -142,8 +148,11 @@ export async function createOrder(input: NewOrderInput): Promise<{ token: string
         localArea: input.localArea || null,
         notes: input.notes || null,
         subtotalCents,
+        discountCents,
         shippingCents,
-        totalCents,
+        totalCents: subtotalCents - discountCents + shippingCents, // sem desconto no Pix
+        couponId: coupon?.id,
+        couponCode: coupon?.code,
         localDelivery: {
           create: {
             method: input.deliveryMethod,
@@ -217,7 +226,8 @@ export async function payOrder(token: string, payment: BrickPayment, maxInstallm
   const phone = { area_code: order.customerWhatsapp.slice(2, 4), number: order.customerWhatsapp.slice(4) };
 
   const items: MpOrderItem[] = [
-    ...order.items.map((i) => ({
+    // Com o desconto do cupom já repartido: a soma dos itens fica igual ao valor cobrado
+    ...spreadDiscount(order.items, order.discountCents).map((i) => ({
       external_code: (i.sku ?? i.id).slice(0, 60),
       title: (i.productName + (i.variantName ? ` (${i.variantName})` : "")).slice(0, 150),
       description: "Laço artesanal Petit Laços",
@@ -226,7 +236,7 @@ export async function payOrder(token: string, payment: BrickPayment, maxInstallm
       category_id: "fashion",
       ...(absoluteImageUrl(i.imageUrl) ? { picture_url: absoluteImageUrl(i.imageUrl)! } : {}),
     })),
-    // Taxa do motoboy como item: a soma dos itens fica igual ao valor cobrado
+    // Taxa do motoboy também entra como item
     ...(order.shippingCents > 0
       ? [{ external_code: "entrega-motoboy", title: "Entrega com motoboy", description: "Entrega local", quantity: 1, unit_price: money(order.shippingCents), category_id: "services" }]
       : []),

@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { DELIVERY_METHODS, parseSchedule, scheduleProblem } from "./delivery";
+import { normalizeCouponCode } from "@/features/coupons/rules";
+import { previewCoupon } from "@/features/coupons/service";
 import { isMercadoPagoConfigured } from "@/features/payments/mercadopago";
 import { getPublicStoreSettings } from "@/features/store/settings";
 import { db } from "@/lib/db";
@@ -28,6 +30,11 @@ const itemsSchema = z
   .min(1, "Sua sacola está vazia.")
   .max(30, "Muitos itens na sacola.");
 
+const couponCodeSchema = z
+  .string()
+  .transform(normalizeCouponCode)
+  .pipe(z.string().min(1, "Digite o código do cupom.").max(30, "Cupom não encontrado. Confira o código."));
+
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{20,64}$/);
 
 async function clientIp() {
@@ -46,8 +53,24 @@ export async function quoteCartAction(input: unknown): Promise<{ ok: true; lines
   }
 }
 
+export type CouponQuoteResult = { ok: true; code: string; discountCents: number } | { ok: false; error: string };
+
+/** Confere o cupom digitado no checkout. O desconto é calculado de novo ao criar o pedido. */
+export async function applyCouponAction(input: unknown): Promise<CouponQuoteResult> {
+  try {
+    const { items, code } = z.object({ items: itemsSchema, code: couponCodeSchema }).parse(input);
+    const { subtotalCents } = await quoteLines(items);
+    const coupon = await previewCoupon(code, subtotalCents);
+    return { ok: true, code: coupon.code, discountCents: coupon.discountCents };
+  } catch (error) {
+    if (error instanceof z.ZodError) return { ok: false, error: error.issues[0]?.message ?? "Cupom inválido." };
+    return { ok: false, error: publicErrorMessage(error, "Não conseguimos conferir o cupom. Tente de novo.") };
+  }
+}
+
 const checkoutSchema = z.object({
   items: itemsSchema,
+  couponCode: couponCodeSchema.optional(),
   name: z.string().trim().min(3, "Informe seu nome completo.").max(120),
   email: z.email("Informe um e-mail válido.").trim().toLowerCase().max(160),
   whatsapp: z

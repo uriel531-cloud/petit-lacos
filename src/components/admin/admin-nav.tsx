@@ -9,7 +9,7 @@ const ITEMS = [
   { href: "/admin/aparencia", label: "Aparência", icon: Brush, ready: true },
   { href: "/admin/produtos", label: "Produtos", icon: Package, ready: true },
   { href: "/admin/pedidos", label: "Pedidos", icon: ShoppingCart, ready: true },
-  { href: "#", label: "Cupons", icon: Tags, ready: false, phase: "Fase 4" },
+  { href: "/admin/cupons", label: "Cupons", icon: Tags, ready: true },
   { href: "#", label: "Modo de venda", icon: Truck, ready: false, phase: "Fase 5" },
   { href: "#", label: "Usuários", icon: Users, ready: false, phase: "Fase 2" },
   { href: "#", label: "Configurações", icon: Settings2, ready: false, phase: "Fase 5" },

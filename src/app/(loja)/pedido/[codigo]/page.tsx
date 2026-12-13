@@ -212,12 +212,18 @@ async function OrderPage({ params }: { params: PageProps<"/pedido/[codigo]">["pa
               </li>
             ))}
           </ul>
-          {order.shippingCents > 0 || delivery ? (
+          {order.shippingCents > 0 || order.discountCents > 0 || delivery ? (
             <div className="space-y-1 border-t pt-3 text-sm">
               <div className="flex justify-between">
                 <span>Subtotal</span>
                 <span className="tabular-nums">{formatBRL(order.subtotalCents)}</span>
               </div>
+              {order.discountCents > 0 ? (
+                <div className="flex justify-between gap-3 font-semibold text-primary">
+                  <span className="break-all">Cupom {order.couponCode}</span>
+                  <span className="shrink-0 tabular-nums">− {formatBRL(order.discountCents)}</span>
+                </div>
+              ) : null}
               <div className="flex justify-between text-muted-foreground">
                 <span>{deliveryLabel(delivery?.method)}</span>
                 <span className="tabular-nums">{order.shippingCents > 0 ? formatBRL(order.shippingCents) : "grátis"}</span>

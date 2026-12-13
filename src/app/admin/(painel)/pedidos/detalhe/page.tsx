@@ -116,6 +116,12 @@ async function OrderDetail({ searchParams }: { searchParams: PageProps<"/admin/p
                 </li>
               ))}
             </ul>
+            {order.discountCents > 0 ? (
+              <div className="flex justify-between gap-3 border-t py-3 text-sm font-semibold text-primary">
+                <span className="break-all">Cupom {order.couponCode}</span>
+                <span className="shrink-0 tabular-nums">− {formatBRL(order.discountCents)}</span>
+              </div>
+            ) : null}
             {order.shippingCents > 0 ? (
               <div className="flex justify-between border-t pt-3 text-sm text-muted-foreground">
                 <span>{deliveryLabel(delivery?.method)}</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Bike, CalendarClock, Loader2, Lock, ShoppingBag, Store } from "lucide-react";
+import { AlertCircle, Bike, CalendarClock, Loader2, Lock, ShoppingBag, Store, Tag } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createOrderAction, quoteCartAction } from "@/features/orders/actions";
+import { applyCouponAction, createOrderAction, quoteCartAction } from "@/features/orders/actions";
 import {
   addDays,
   DELIVERY_LABEL,
@@ -39,6 +39,10 @@ export function CheckoutScreen() {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = useTransition();
+  const [coupon, setCoupon] = useState<{ code: string; discountCents: number } | null>(null);
+  const [couponInput, setCouponInput] = useState("");
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [checkingCoupon, startCoupon] = useTransition();
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -71,6 +75,7 @@ export function CheckoutScreen() {
         setQuoteError(null);
       } else setQuoteError(r.error);
     });
+    if (coupon) checkCoupon(coupon.code, () => cancelled);
     return () => {
       cancelled = true;
     };
@@ -78,7 +83,8 @@ export function CheckoutScreen() {
   }, [cartKey]);
 
   const problems = quote?.lines.filter((l) => !l.ok) ?? [];
-  const canSubmit = Boolean(quote) && problems.length === 0 && !pending;
+  const canSubmit = Boolean(quote) && problems.length === 0 && !pending && !checkingCoupon;
+  const discountCents = coupon?.discountCents ?? 0;
   const feeCents = form.deliveryMethod === "MOTOBOY" ? settings.motoboyFeeCents : 0;
   // Só horários com a antecedência mínima (no dia de hoje, some os que já passaram)
   const slots = form.scheduleDate ? TIME_SLOTS.filter((t) => { const w = parseSchedule(form.scheduleDate, t); return w && !scheduleProblem(w); }) : [];
@@ -87,6 +93,29 @@ export function CheckoutScreen() {
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value, ...(key === "scheduleDate" ? { scheduleTime: "" } : {}) }));
     if (error?.field === key) setError(null);
+  }
+
+  /** O servidor confere o cupom e devolve o desconto para a sacola atual. */
+  function checkCoupon(code: string, isStale = () => false) {
+    setCouponError(null);
+    startCoupon(async () => {
+      const r = await applyCouponAction({ code, items: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })) });
+      if (isStale()) return;
+      if (r.ok) {
+        setCoupon({ code: r.code, discountCents: r.discountCents });
+        setCouponInput("");
+      } else {
+        setCoupon(null);
+        setCouponInput(code);
+        setCouponError(r.error);
+      }
+    });
+  }
+
+  function removeCoupon() {
+    setCoupon(null);
+    setCouponError(null);
+    setError(null);
   }
 
   function submit(event: React.FormEvent) {
@@ -99,6 +128,7 @@ export function CheckoutScreen() {
         localArea: form.deliveryMethod === "MOTOBOY" ? form.localArea || undefined : undefined,
         notes: form.notes || undefined,
         website: form.website || undefined,
+        couponCode: coupon?.code,
         items: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
       });
       if (!result.ok) {
@@ -319,11 +349,69 @@ export function CheckoutScreen() {
                   </li>
                 ))}
               </ul>
-              <div className="mt-2 space-y-1 border-t pt-4 text-sm">
+              <div className="mt-2 border-t py-4 text-sm">
+                {coupon ? (
+                  <div className="flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-2.5">
+                    <Tag className="size-4 shrink-0 text-primary" aria-hidden />
+                    <span className="min-w-0 flex-1 break-all">
+                      Cupom <strong>{coupon.code}</strong> aplicado
+                    </span>
+                    {checkingCoupon ? <Loader2 className="size-4 animate-spin" aria-label="Conferindo o cupom" /> : null}
+                    <button type="button" className="shrink-0 underline underline-offset-4" onClick={removeCoupon} disabled={pending || checkingCoupon}>
+                      Remover
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    noValidate
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (couponInput.trim()) checkCoupon(couponInput);
+                      else setCouponError("Digite o código do cupom.");
+                    }}
+                  >
+                    <Field id="coupon" label="Cupom de desconto" error={couponError}>
+                      <div className="flex gap-2">
+                        <Input
+                          id="coupon"
+                          value={couponInput}
+                          onChange={(e) => {
+                            setCouponInput(e.target.value.toUpperCase());
+                            setCouponError(null);
+                          }}
+                          maxLength={40}
+                          autoComplete="off"
+                          autoCapitalize="characters"
+                          spellCheck={false}
+                          placeholder="Digite o código"
+                          className="h-11"
+                          disabled={pending}
+                          aria-invalid={couponError ? true : undefined}
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-primary px-4 font-semibold text-primary transition hover:bg-primary/10 disabled:opacity-60"
+                          disabled={pending || checkingCoupon}
+                        >
+                          {checkingCoupon ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                          Aplicar
+                        </button>
+                      </div>
+                    </Field>
+                  </form>
+                )}
+              </div>
+              <div className="space-y-1 border-t pt-4 text-sm">
                 <div className="flex justify-between">
                   <span>Subtotal</span>
                   <span className="tabular-nums">{formatBRL(quote.subtotalCents)}</span>
                 </div>
+                {discountCents > 0 ? (
+                  <div className="flex justify-between font-semibold text-primary">
+                    <span>Desconto do cupom</span>
+                    <span className="tabular-nums">− {formatBRL(discountCents)}</span>
+                  </div>
+                ) : null}
                 <div className="flex justify-between text-muted-foreground">
                   <span>{form.deliveryMethod ? DELIVERY_LABEL[form.deliveryMethod] : "Entrega"}</span>
                   <span className="tabular-nums">{!form.deliveryMethod ? "escolha ao lado" : feeCents > 0 ? formatBRL(feeCents) : "grátis"}</span>
@@ -331,7 +419,7 @@ export function CheckoutScreen() {
                 {chosen ? <p className="text-right text-xs text-muted-foreground">{formatSchedule(chosen)}</p> : null}
                 <div className="flex items-baseline justify-between pt-2 text-base">
                   <span className="font-semibold">Total</span>
-                  <span className="text-xl font-bold tabular-nums">{formatBRL(quote.subtotalCents + feeCents)}</span>
+                  <span className="text-xl font-bold tabular-nums">{formatBRL(quote.subtotalCents - discountCents + feeCents)}</span>
                 </div>
               </div>
             </>

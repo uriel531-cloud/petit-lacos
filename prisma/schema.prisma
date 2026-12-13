@@ -329,6 +329,7 @@ model Coupon {
   value             Int
   minSubtotalCents  Int?
   maxUses           Int?
+  // Sem uso: os usos são contados nos pedidos não cancelados (src/features/coupons/service.ts)
   usedCount         Int        @default(0)
   perCustomerLimit  Int?
   firstPurchaseOnly Boolean    @default(false)
