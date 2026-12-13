@@ -6,7 +6,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import { env } from "@/lib/env";
 
 function createPrismaClient() {
-  const adapter = new PrismaPg({ connectionString: env.DATABASE_URL, max: env.DATABASE_POOL_MAX });
+  const adapter = new PrismaPg({ connectionString: env.DATABASE_URL_POOLED ?? env.DATABASE_URL, max: env.DATABASE_POOL_MAX });
   return new PrismaClient({ adapter });
 }
 

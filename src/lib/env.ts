@@ -10,9 +10,14 @@ import { z } from "zod";
 const serverEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.url({ message: "DATABASE_URL ausente ou inválida — veja o .env.example" }),
+  /**
+   * Conexão compartilhada (pooler) criada pela integração da Vercel. A DATABASE_URL de lá é a direta, com
+   * poucas vagas: com várias instâncias do site no ar ela estoura ("too many connections").
+   */
+  DATABASE_URL_POOLED: z.url().optional(),
   NEXT_PUBLIC_SITE_URL: z.url().default("http://localhost:3000"),
   /** Máximo de conexões por processo (o banco local do prisma dev aceita poucas) */
-  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
 
   // Fase 2 — login do painel
   AUTH_SECRET: z.string().min(32).optional(),
