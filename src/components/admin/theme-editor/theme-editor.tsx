@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowLeft,
   Check,
   CloudOff,
   ExternalLink,
@@ -22,7 +23,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 
 import { discardThemeDraft, publishTheme, saveThemeDraft } from "@/features/theme/actions";
@@ -57,6 +58,21 @@ const DEVICES = {
   desktop: { width: 1280, icon: Monitor, label: "Computador" },
 } as const;
 
+/** Abaixo do "lg" do Tailwind a prévia ocupa a tela inteira do celular. */
+const SMALL_SCREEN = "(max-width: 1023.98px)";
+
+function useSmallScreen() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(SMALL_SCREEN);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(SMALL_SCREEN).matches,
+    () => false,
+  );
+}
+
 type SaveStatus = "salvo" | "salvando" | "erro";
 
 type ThemeEditorProps = {
@@ -78,7 +94,9 @@ export function ThemeEditor({ data, canPublish, categories, collections, images,
   const [status, setStatus] = useState<SaveStatus>("salvo");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("temas");
-  const [device, setDevice] = useState<keyof typeof DEVICES>("desktop");
+  const smallScreen = useSmallScreen();
+  const [chosenDevice, setDevice] = useState<keyof typeof DEVICES | null>(null);
+  const device = chosenDevice ?? (smallScreen ? "celular" : "desktop");
   const [page, setPage] = useState("");
   const [mobileView, setMobileView] = useState<"editar" | "previa">("editar");
   const [publishing, startPublish] = useTransition();
@@ -148,7 +166,7 @@ export function ThemeEditor({ data, canPublish, categories, collections, images,
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [mobileView]);
+  }, []);
 
   // Aviso ao sair com salvamento pendente
   useEffect(() => {
@@ -234,14 +252,64 @@ export function ThemeEditor({ data, canPublish, categories, collections, images,
   }
 
   const previewPages = [
-    { value: "", label: "Página inicial" },
-    { value: "/produtos", label: "Lista de produtos" },
-    ...(sampleProductSlug ? [{ value: `/produto/${sampleProductSlug}`, label: "Página de produto" }] : []),
+    { value: "", label: smallScreen ? "Início" : "Página inicial" },
+    { value: "/produtos", label: smallScreen ? "Produtos" : "Lista de produtos" },
+    ...(sampleProductSlug ? [{ value: `/produto/${sampleProductSlug}`, label: smallScreen ? "Produto" : "Página de produto" }] : []),
   ];
 
-  const deviceWidth = DEVICES[device].width;
+  // No celular de verdade, a prévia usa a largura da própria tela: é o que a cliente da loja vê
+  const realPhone = smallScreen && device === "celular";
+  const deviceWidth = realPhone ? box.width : DEVICES[device].width;
   const scale = Math.min(1, box.width / deviceWidth);
   const ActiveTab = TABS.find((t) => t.id === tab)!.Comp;
+
+  const publishButton = (
+    <button
+      type="button"
+      onClick={publish}
+      disabled={!canPublish || publishing || !hasUnpublished || status === "erro"}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-40"
+      title={!canPublish ? "Só quem tem permissão de publicar" : undefined}
+    >
+      {publishing ? <Loader2 className="size-4 animate-spin" /> : null}
+      {hasUnpublished ? "Publicar" : "Publicado"}
+    </button>
+  );
+
+  const pageSelect = (
+    <label className="flex min-w-0 flex-1 items-center gap-2 text-sm lg:flex-none">
+      <span className="sr-only">Página da pré-visualização</span>
+      <select value={page} onChange={(e) => setPage(e.target.value)} className="h-9 w-full min-w-0 truncate rounded-full border bg-background px-3 text-sm font-semibold">
+        {previewPages.map((p) => (
+          <option key={p.value} value={p.value}>
+            {p.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  const deviceToggle = (
+    <div role="radiogroup" aria-label="Aparelho" className="flex shrink-0 rounded-full border p-0.5">
+      {(Object.keys(DEVICES) as (keyof typeof DEVICES)[]).filter((d) => !smallScreen || d !== "tablet").map((d) => {
+        const Icon = DEVICES[d].icon;
+        return (
+          <button
+            key={d}
+            type="button"
+            role="radio"
+            aria-checked={device === d}
+            onClick={() => setDevice(d)}
+            className={`grid size-8 place-items-center rounded-full ${device === d ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+            aria-label={DEVICES[d].label}
+            title={DEVICES[d].label}
+          >
+            <Icon className="size-4" />
+          </button>
+        );
+      })}
+    </div>
+  );
 
   const ctx: EditorContextValue = {
     theme,
@@ -296,16 +364,7 @@ export function ThemeEditor({ data, canPublish, categories, collections, images,
                 Descartar
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={publish}
-              disabled={!canPublish || publishing || !hasUnpublished || status === "erro"}
-              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-40"
-              title={!canPublish ? "Só quem tem permissão de publicar" : undefined}
-            >
-              {publishing ? <Loader2 className="size-4 animate-spin" /> : null}
-              {hasUnpublished ? "Publicar" : "Publicado"}
-            </button>
+            {publishButton}
           </div>
         </header>
 
@@ -350,38 +409,27 @@ export function ThemeEditor({ data, canPublish, categories, collections, images,
             </div>
           </aside>
 
-          {/* Pré-visualização */}
-          <section aria-label="Pré-visualização" className={`${mobileView === "previa" ? "flex" : "hidden"} min-w-0 flex-1 flex-col bg-muted lg:flex`}>
-            <div className="flex flex-wrap items-center gap-2 border-b bg-background px-3 py-2">
-              <div role="radiogroup" aria-label="Aparelho" className="flex rounded-full border p-0.5">
-                {(Object.keys(DEVICES) as (keyof typeof DEVICES)[]).map((d) => {
-                  const Icon = DEVICES[d].icon;
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      role="radio"
-                      aria-checked={device === d}
-                      onClick={() => setDevice(d)}
-                      className={`grid size-8 place-items-center rounded-full ${device === d ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
-                      aria-label={DEVICES[d].label}
-                      title={DEVICES[d].label}
-                    >
-                      <Icon className="size-4" />
-                    </button>
-                  );
-                })}
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <span className="sr-only">Página da pré-visualização</span>
-                <select value={page} onChange={(e) => setPage(e.target.value)} className="h-9 rounded-full border bg-background px-3 text-sm font-semibold">
-                  {previewPages.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+          {/* Pré-visualização: ao lado dos controles no computador, em tela cheia no celular.
+              Escondida com "invisible" (e não "hidden") para voltar na mesma altura da página. */}
+          <section
+            aria-label="Pré-visualização"
+            className={`${mobileView === "previa" ? "" : "invisible"} fixed inset-0 z-50 flex min-w-0 flex-col bg-muted pt-[env(safe-area-inset-top)] lg:visible lg:static lg:z-auto lg:flex-1 lg:pt-0`}
+          >
+            <div className="flex items-center gap-2 border-b bg-background px-2 py-1.5 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileView("editar")}
+                className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full pr-2 pl-1 text-sm font-semibold hover:bg-muted"
+              >
+                <ArrowLeft className="size-5" aria-hidden /> Editar
+              </button>
+              {pageSelect}
+              {deviceToggle}
+              {hasUnpublished ? publishButton : null}
+            </div>
+            <div className="hidden flex-wrap items-center gap-2 border-b bg-background px-3 py-2 lg:flex">
+              {deviceToggle}
+              {pageSelect}
               <span className="ml-auto hidden text-xs text-muted-foreground md:inline">
                 {DEVICES[device].label} · {deviceWidth}px{scale < 1 ? ` · ${Math.round(scale * 100)}%` : ""}
               </span>
@@ -393,7 +441,7 @@ export function ThemeEditor({ data, canPublish, categories, collections, images,
                   width: deviceWidth,
                   height: box.height / scale,
                   transform: `translateX(-50%) scale(${scale})`,
-                  borderRadius: device === "desktop" ? 0 : 28 / scale,
+                  borderRadius: smallScreen || device === "desktop" ? 0 : 28 / scale,
                 }}
               >
                 <iframe ref={iframeRef} key={page} src={`/admin/previa${page}`} title="Pré-visualização do rascunho" className="size-full border-0" />

@@ -12,7 +12,7 @@ export function WhatsAppIcon({ className = "size-6" }: { className?: string }) {
   );
 }
 
-/** Botão flutuante — só aparece quando há WhatsApp configurado na loja. */
+/** Botão flutuante — só aparece quando há WhatsApp configurado na loja. Sobe quando a barra fixa de compra aparece, para não cobrir o "Comprar". */
 export function WhatsAppFloatingButton() {
   const { settings } = useStore();
   if (!settings.whatsappMain) return null;
@@ -22,7 +22,7 @@ export function WhatsAppFloatingButton() {
       href={whatsappLink(settings.whatsappMain, fillTemplate(message, {}))}
       target="_blank"
       rel="noopener noreferrer"
-      className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 grid size-14 place-items-center rounded-full bg-[#25D366] text-white shadow-lg transition hover:scale-105"
+      className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 grid size-14 place-items-center rounded-full bg-[#25D366] text-white shadow-lg transition hover:scale-105 [body:has([data-barra-compra])_&]:-translate-y-[4.5rem]"
       aria-label="Falar com a gente no WhatsApp"
     >
       <WhatsAppIcon className="size-7" />

@@ -142,6 +142,7 @@ export function BuyBox({ product, showTitle = true }: { product: ProductDetail; 
       <AnimatePresence>
         {productPage.stickyBuy && !boxVisible ? (
           <motion.div
+            data-barra-compra
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
