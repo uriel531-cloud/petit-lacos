@@ -9,6 +9,7 @@ import type { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
 import { CATALOG_TAG } from "@/features/catalog/queries";
 import { spreadDiscount } from "@/features/coupons/rules";
 import { claimCoupon } from "@/features/coupons/service";
+import { mpItemCode } from "@/features/payments/item-code";
 import {
   cancelMpOrder,
   chargeFromOrder,
@@ -228,7 +229,7 @@ export async function payOrder(token: string, payment: BrickPayment, maxInstallm
   const items: MpOrderItem[] = [
     // Com o desconto do cupom já repartido: a soma dos itens fica igual ao valor cobrado
     ...spreadDiscount(order.items, order.discountCents).map((i) => ({
-      external_code: (i.sku ?? i.id).slice(0, 60),
+      external_code: mpItemCode(i.sku ?? i.id),
       title: (i.productName + (i.variantName ? ` (${i.variantName})` : "")).slice(0, 150),
       description: "Laço artesanal Petit Laços",
       quantity: i.quantity,
