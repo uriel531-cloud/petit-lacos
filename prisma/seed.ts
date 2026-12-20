@@ -257,7 +257,7 @@ async function main() {
       localDeliveryInfo:
         "Retirada grátis ou entrega com motoboy (R$ 15,00). Você escolhe o dia e o horário ao finalizar a compra e confirma com a gente pelo WhatsApp.",
       pixDiscountPercent: 0, // sem desconto no Pix
-      whatsappMain: "5535997813556", // (35) 99781-3556
+      whatsappMain: "5535997568372", // (35) 99756-8372
       maxInstallmentsNoInterest: 3,
     },
   });
@@ -297,6 +297,13 @@ async function main() {
   await runOnce("2026-12-11-fotos-natal-sem-desconto-pix", atualizacaoFotosNatal2026);
   await runOnce("2026-12-11-nova-senha-dona", novaSenhaDona);
   await runOnce("2026-12-11-instagram-use-petit", instagramDaLoja);
+  await runOnce("2026-12-19-whatsapp-novo", whatsappNovo);
+}
+
+/** Troca o WhatsApp da loja para (35) 99756-8372. O antigo, (35) 99781-3556, fica como reserva no código (WHATSAPP_RESERVA). */
+async function whatsappNovo() {
+  await db.storeSettings.updateMany({ where: { id: "default" }, data: { whatsappMain: "5535997568372" } });
+  console.log("  ✓ WhatsApp da loja: (35) 99756-8372");
 }
 
 /** Aplica UMA vez a senha de SEED_OWNER_PASSWORD na conta da dona (e encerra as sessões abertas). */
@@ -424,7 +431,7 @@ async function atualizacaoFotosNatal2026() {
     const numeroErrado = !s.whatsappMain || digits(s.whatsappMain) === "553597813556";
     await db.storeSettings.update({
       where: { id: "default" },
-      data: { pixDiscountPercent: 0, ...(numeroErrado ? { whatsappMain: "5535997813556" } : {}) },
+      data: { pixDiscountPercent: 0, ...(numeroErrado ? { whatsappMain: "5535997568372" } : {}) },
     });
   }
 
